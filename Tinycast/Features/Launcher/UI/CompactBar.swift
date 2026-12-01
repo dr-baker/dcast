@@ -180,19 +180,16 @@ struct CompactBar: View {
             .delay(BarMotion.revealDelay + BarMotion.glyphDelay + BarMotion.stagger * Double(index))
     }
 
-    /// Out on every summon, and parked only once the window has faded, so leaving fades it whole.
     private func followVisibility() async {
-        guard !palette.isVisible else {
-            isRevealed = true
-            guard Theme.glassCastsShadow else { return }
-            let reveal = BarMotion.revealDelay + BarMotion.stagger * Double(commands.count) + BarMotion.settle
-            try? await Task.sleep(for: .seconds(Motion.duration(reveal)))
-            guard !Task.isCancelled else { return }
-            onSettled()
+        guard palette.isVisible else {
+            withTransaction(\.disablesAnimations, true) { isRevealed = false }
             return
         }
-        try? await Task.sleep(for: .seconds(Motion.duration(BarMotion.parkAfterHide)))
+        isRevealed = true
+        guard Theme.glassCastsShadow else { return }
+        let reveal = BarMotion.revealDelay + BarMotion.stagger * Double(commands.count) + BarMotion.settle
+        try? await Task.sleep(for: .seconds(reduceMotion ? 0 : Motion.duration(reveal)))
         guard !Task.isCancelled else { return }
-        withTransaction(\.disablesAnimations, true) { isRevealed = false }
+        onSettled()
     }
 }

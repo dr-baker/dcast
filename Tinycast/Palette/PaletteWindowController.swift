@@ -90,8 +90,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
             core.palette.noteVisible(true)
             core.clipboardStore.setTextSearchActive(true)
             // Non-activating, so summoning never raises our own aux windows behind it.
-            panel.makeKeyAndOrderFront(nil)
-            panel.orderFrontRegardless()
+            panel.show()
             // A never-activated login item can drop the first key request, so re-assert.
             DispatchQueue.main.async { [weak panel] in
                 guard let panel, panel.isVisible, !panel.isKeyWindow else { return }

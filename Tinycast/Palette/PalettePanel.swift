@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-final class PalettePanel: NSPanel, AnimatedPanel {
+final class PalettePanel: NSPanel {
     enum HeaderFieldBoundary {
         case leading
         case trailing
@@ -274,7 +274,7 @@ final class PalettePanel: NSPanel, AnimatedPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
-        followMotion()
+        animationBehavior = .none
         isReleasedWhenClosed = false
 
         let hosting = NSHostingView(rootView: rootView)
@@ -282,6 +282,19 @@ final class PalettePanel: NSPanel, AnimatedPanel {
         // The controller owns the frame; without this the top edge drifts on the swap.
         hosting.sizingOptions = []
         contentView = hosting
+    }
+
+    func show() {
+        if !isVisible, Motion.isEnabled, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            fadeIn(duration: Theme.PaletteMotion.enter) { orderAndFocus() }
+        } else {
+            orderAndFocus()
+        }
+    }
+
+    private func orderAndFocus() {
+        makeKeyAndOrderFront(nil)
+        orderFrontRegardless()
     }
 
     /// Losing the keyboard is the last modifier news the panel gets; a re-show may skip `prepare`.
