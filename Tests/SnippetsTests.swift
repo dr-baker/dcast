@@ -735,19 +735,19 @@ struct SnippetsTests {
         editor.setSelectedRange(NSRange(location: 3, length: 0))
         check(
             "a document shorter than the keyword reads as pending, not absent",
-            editor.keywordReplacementState(expectedKeyword: "!sig", keywordLength: 4) == .pending)
+            editor.keywordReplacementState(trigger: .init(suffix: "!sig")) == .pending)
 
         editor.string = "Regards, !si"
         editor.setSelectedRange(NSRange(location: 12, length: 0))
         check(
             "the last keystroke can be pending even in a populated editor",
-            editor.keywordReplacementState(expectedKeyword: "!sig", keywordLength: 4) == .pending)
+            editor.keywordReplacementState(trigger: .init(suffix: "!sig")) == .pending)
 
         editor.string = "Regards, !sig"
         editor.setSelectedRange(NSRange(location: 13, length: 0))
         check(
             "the keyword resolves once AppKit has delivered the keystroke",
-            editor.keywordReplacementState(expectedKeyword: "!sig", keywordLength: 4)
+            editor.keywordReplacementState(trigger: .init(suffix: "!sig"))
                 == .matched(NSRange(location: 9, length: 4)))
 
         editor.inject(InjectedText("Ada Lovelace"), over: NSRange(location: 9, length: 4))
@@ -758,17 +758,26 @@ struct SnippetsTests {
             "the caret lands after the text the snippet inserted",
             editor.selectedRange() == NSRange(location: 21, length: 0))
 
+        editor.string = "cus"
+        editor.setSelectedRange(NSRange(location: 3, length: 0))
+        editor.insertText("tom ", replacementRange: editor.selectedRange())
+        check(
+            "an AppKit editor with a moved caret leaves the completed word untouched",
+            editor.string == "custom "
+                && editor.keywordReplacementState(
+                    trigger: .init(suffix: "tom ", leadingBoundary: .unverified)) == .rejected)
+
         editor.string = "Regards, !xyz"
         editor.setSelectedRange(NSRange(location: 13, length: 0))
         check(
             "enough text that is not the keyword is a mismatch, never a wait",
-            editor.keywordReplacementState(expectedKeyword: "!sig", keywordLength: 4) == .rejected)
+            editor.keywordReplacementState(trigger: .init(suffix: "!sig")) == .rejected)
 
         editor.string = "wrap me"
         editor.setSelectedRange(NSRange(location: 0, length: 7))
         check(
             "a zero-length keyword takes the selection as its replacement range",
-            editor.keywordReplacementState(expectedKeyword: nil, keywordLength: 0)
+            editor.keywordReplacementState(trigger: nil)
                 == .matched(NSRange(location: 0, length: 7)))
 
         editor.inject(
@@ -841,41 +850,84 @@ struct SnippetsTests {
             TextReplacementPolicy.keywordState(
                 value: "!tcaxprob",
                 selectedRange: NSRange(location: 9, length: 0),
-                keyword: "!tcaxprobe") == .pending)
+                trigger: .init(suffix: "!tcaxprobe")) == .pending)
         check(
             "a converged AX keyword resolves to its exact replacement range",
             TextReplacementPolicy.keywordState(
                 value: "prefix !tcaxprobe",
                 selectedRange: NSRange(location: 17, length: 0),
-                keyword: "!tcaxprobe") == .matched(NSRange(location: 7, length: 10)))
+                trigger: .init(suffix: "!tcaxprobe")) == .matched(NSRange(location: 7, length: 10)))
         check(
             "a delimiter that has not reached a populated field stays pending",
             TextReplacementPolicy.keywordState(
                 value: "preceding text tom", selectedRange: NSRange(location: 18, length: 0),
-                keyword: "tom ") == .pending)
+                trigger: .init(suffix: "tom ")) == .pending)
+        var movedCaret = SnippetKeywordPolicy(
+            keywords: [.init(snippetID: "/tmp/tom.md", value: "tom")],
+            options: .init(mode: .afterDelimiterKeeping))
+        let timestamp = Date(timeIntervalSince1970: 1_000)
+        _ = movedCaret.process(.text("cus"), at: timestamp)
+        _ = movedCaret.process(.reset, at: timestamp)
+        if let match = movedCaret.process(.text("tom "), at: timestamp) {
+            let trigger = TextReplacementTrigger(
+                suffix: match.typedSuffix, leadingBoundary: match.leadingBoundary)
+            check("a reset marks the leading boundary unverified", match.leadingBoundary == .unverified)
+            check(
+                "the field rejects a keyword typed in the middle of an existing word",
+                TextReplacementPolicy.keywordState(
+                    value: "custom ", selectedRange: NSRange(location: 7, length: 0),
+                    trigger: trigger) == .rejected)
+            check(
+                "the field accepts the same keyword after a real delimiter",
+                TextReplacementPolicy.keywordState(
+                    value: "cus tom ", selectedRange: NSRange(location: 8, length: 0),
+                    trigger: trigger) == .matched(NSRange(location: 4, length: 4)))
+            check(
+                "the field accepts a keyword at the beginning",
+                TextReplacementPolicy.keywordState(
+                    value: "tom ", selectedRange: NSRange(location: 4, length: 0),
+                    trigger: trigger) == .matched(NSRange(location: 0, length: 4)))
+        } else {
+            check("a match after reset reaches document validation", false)
+        }
+        let observed = movedCaret.process(.text(" tom "), at: timestamp)
+        check("typing a leading delimiter establishes a boundary in the buffer", observed?.leadingBoundary == .observed)
+        check(
+            "the document still checks its boundary when the tap observed a delimiter",
+            TextReplacementPolicy.keywordState(
+                value: "cus_tom ", selectedRange: NSRange(location: 8, length: 0),
+                trigger: .init(suffix: "tom ", leadingBoundary: .observed)) == .rejected)
+        movedCaret.configure(.init(expandsWithinWords: true))
+        let embedded = movedCaret.process(.text("custom"), at: timestamp)
+        check("allowing words skips the document boundary restriction", embedded?.leadingBoundary == .unrestricted)
+        check(
+            "an unrestricted match can replace the end of a word",
+            TextReplacementPolicy.keywordState(
+                value: "custom", selectedRange: NSRange(location: 6, length: 0),
+                trigger: .init(suffix: "tom")) == .matched(NSRange(location: 3, length: 3)))
         check(
             "a received newline resolves to the complete trigger range",
             TextReplacementPolicy.keywordState(
                 value: "tom\n", selectedRange: NSRange(location: 4, length: 0),
-                keyword: "tom\r") == .matched(NSRange(location: 0, length: 4)))
+                trigger: .init(suffix: "tom\r")) == .matched(NSRange(location: 0, length: 4)))
         check(
             "an AX state with enough text but the wrong suffix is a genuine rejection",
             TextReplacementPolicy.keywordState(
                 value: "prefix !tcaxwrong",
                 selectedRange: NSRange(location: 17, length: 0),
-                keyword: "!tcaxprobe") == .rejected)
+                trigger: .init(suffix: "!tcaxprobe")) == .rejected)
         check(
             "an empty editor AX snapshot remains pending instead of becoming a false mismatch",
             TextReplacementPolicy.keywordState(
                 value: "",
                 selectedRange: NSRange(location: 0, length: 0),
-                keyword: "!tcaxprobe") == .pending)
+                trigger: .init(suffix: "!tcaxprobe")) == .pending)
         check(
             "a non-empty selection is a mismatch rather than a lagging caret",
             TextReplacementPolicy.keywordState(
                 value: "prefix !tcaxprobe",
                 selectedRange: NSRange(location: 7, length: 10),
-                keyword: "!tcaxprobe") == .rejected)
+                trigger: .init(suffix: "!tcaxprobe")) == .rejected)
         check(
             "AX replacement confirmation requires the observable text to actually change",
             TextReplacementPolicy.confirmsReplacement(
@@ -1783,7 +1835,8 @@ struct SnippetsTests {
                     snippetID: "/tmp/trimmed.md",
                     keyword: "!trim",
                     delimiter: "",
-                    keepsDelimiter: false))
+                    keepsDelimiter: false,
+                    leadingBoundary: .unverified))
         check(
             "keywords longer than the buffer cap are excluded",
             !policy.keywords.contains { $0.snippetID == "/tmp/too-long.md" })

@@ -70,6 +70,10 @@ enum SnippetExpansionMode: String, CaseIterable, Identifiable, Sendable {
 }
 
 struct SnippetKeywordPolicy: Sendable {
+    enum LeadingBoundary: Equatable, Sendable {
+        case unrestricted, observed, unverified
+    }
+
     struct Keyword: Equatable, Sendable {
         let snippetID: StoredSnippet.ID
         let value: String
@@ -85,6 +89,7 @@ struct SnippetKeywordPolicy: Sendable {
         let keyword: String
         let delimiter: String
         let keepsDelimiter: Bool
+        let leadingBoundary: LeadingBoundary
 
         var typedSuffix: String { keyword + delimiter }
         var keptDelimiter: String { keepsDelimiter ? delimiter : "" }
@@ -194,15 +199,24 @@ struct SnippetKeywordPolicy: Sendable {
         }) else {
             return nil
         }
+        let leadingBoundary: LeadingBoundary =
+            if options.allowsEmbeddedKeywords {
+                .unrestricted
+            } else if candidate.count > keyword.value.count {
+                .observed
+            } else {
+                .unverified
+            }
         reset()
         return Match(
             snippetID: keyword.snippetID,
             keyword: keyword.value,
             delimiter: delimiter,
-            keepsDelimiter: options.mode == .afterDelimiterKeeping)
+            keepsDelimiter: options.mode == .afterDelimiterKeeping,
+            leadingBoundary: leadingBoundary)
     }
 
-    private static func isDelimiter(_ character: Character) -> Bool {
+    static func isDelimiter(_ character: Character) -> Bool {
         character.isWhitespace
             || (character.isPunctuation && character != "-" && character != "_")
             || character.isSymbol

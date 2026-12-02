@@ -251,8 +251,7 @@ final class DictationCoordinator {
                 panel.close()
                 if destination.pastes {
                     injector.deliver(
-                        InjectedText(text), target: target, expectedKeyword: nil,
-                        keywordLength: 0, automaticGeneration: nil,
+                        InjectedText(text), target: target, trigger: nil, automaticGeneration: nil,
                         isValid: { [weak self] in self?.token == current },
                         onDelivered: { [weak self] in
                             guard let self, token == current else { return }
@@ -346,8 +345,7 @@ final class DictationCoordinator {
             liveText += stripped
             let target = self.target
             injector.deliver(
-                InjectedText(stripped), target: target, expectedKeyword: nil,
-                keywordLength: 0, automaticGeneration: nil,
+                InjectedText(stripped), target: target, trigger: nil, automaticGeneration: nil,
                 isValid: { [weak self] in self?.token == current },
                 onDelivered: {},
                 onFailed: { [weak self] in

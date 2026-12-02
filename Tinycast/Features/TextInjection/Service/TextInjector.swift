@@ -19,6 +19,16 @@ struct InjectedText: Equatable, Sendable {
     }
 }
 
+struct TextReplacementTrigger {
+    let suffix: String
+    var leadingBoundary: SnippetKeywordPolicy.LeadingBoundary = .unrestricted
+
+    var allowsEventDelivery: Bool {
+        guard let last = suffix.last else { return true }
+        return !last.isNewline && last != "\t"
+    }
+}
+
 enum AccessibilityReplacement: Equatable {
     case delivered
     case unavailable
@@ -38,11 +48,12 @@ enum TextReplacementPolicy {
 
     /// Too little text yet is a renderer still catching up; enough text but wrong is a real mismatch.
     static func keywordState(
-        value: String, selectedRange: NSRange, keyword: String
+        value: String, selectedRange: NSRange, trigger: TextReplacementTrigger
     ) -> KeywordState {
         guard selectedRange.length == 0,
             let selectedStringRange = Range(selectedRange, in: value)
         else { return .rejected }
+        let keyword = trigger.suffix
         let beforeCursor = value[..<selectedStringRange.lowerBound]
         guard beforeCursor.count >= keyword.count else { return .pending }
         let start = beforeCursor.index(beforeCursor.endIndex, offsetBy: -keyword.count)
@@ -52,6 +63,12 @@ enum TextReplacementPolicy {
             && observed.last?.isNewline == true && observed.dropLast() == keyword.dropLast()
         if !sameText, !equivalentLineBreak {
             if keyword.count > 1, beforeCursor.hasSuffix(keyword.dropLast()) { return .pending }
+            return .rejected
+        }
+        if trigger.leadingBoundary != .unrestricted,
+            let previous = beforeCursor[..<start].last,
+            !SnippetKeywordPolicy.isDelimiter(previous)
+        {
             return .rejected
         }
         return .matched(NSRange(start..<beforeCursor.endIndex, in: value))
@@ -215,6 +232,35 @@ final class TextInjector {
             timeZone: .current)
     }
 
+    func canPromptForAutomaticExpansion(
+        trigger: TextReplacementTrigger,
+        target: InjectionTarget?,
+        generation: AutomaticGeneration
+    ) async -> Bool {
+        guard expansionIsAllowed(generation: generation, target: target) else { return false }
+        if let editor = target?.ownEditor {
+            let state = await inProcessReplacementState(
+                in: editor, trigger: trigger, automaticGeneration: generation, isValid: { true })
+            if case .matched = state {
+                return expansionIsAllowed(generation: generation, target: target)
+            }
+            return false
+        }
+        guard let app = target?.externalApp,
+            deliveryIsAllowed(
+                automaticGeneration: generation, targetApp: app, promptForInteractiveAccessibility: false)
+        else { return false }
+        let state = await accessibilityTarget(in: app, trigger: trigger, automaticGeneration: generation)
+        guard deliveryIsAllowed(
+            automaticGeneration: generation, targetApp: app, promptForInteractiveAccessibility: false)
+        else { return false }
+        switch state {
+        case .ready: return true
+        case .unavailable: return trigger.allowsEventDelivery
+        case .pending, .rejected: return false
+        }
+    }
+
     /// The caller must know there *is* a selection: a zero-length one inserts at the caret instead.
     func replaceSelection(
         with text: String,
@@ -224,7 +270,7 @@ final class TextInjector {
     ) {
         deliver(
             InjectedText(text), target: targetApp.map(InjectionTarget.external),
-            expectedKeyword: nil, keywordLength: 0,
+            trigger: nil,
             automaticGeneration: nil, onDelivered: onDelivered, onFailed: onFailed)
     }
 
@@ -285,8 +331,7 @@ final class TextInjector {
     func deliver(
         _ injected: InjectedText,
         target: InjectionTarget?,
-        expectedKeyword: String?,
-        keywordLength: Int,
+        trigger: TextReplacementTrigger?,
         automaticGeneration: AutomaticGeneration?,
         isValid: @escaping @MainActor () -> Bool = { true },
         onDelivered: @escaping @MainActor () -> Void = {},
@@ -311,8 +356,7 @@ final class TextInjector {
                 await self.deliverInProcess(
                     injected,
                     into: editor,
-                    expectedKeyword: expectedKeyword,
-                    keywordLength: keywordLength,
+                    trigger: trigger,
                     automaticGeneration: automaticGeneration,
                     isValid: isValid,
                     completion: completion)
@@ -321,8 +365,7 @@ final class TextInjector {
             await self.performDelivery(
                 injected,
                 targetApp: targetApp,
-                expectedKeyword: expectedKeyword,
-                keywordLength: keywordLength,
+                trigger: trigger,
                 automaticGeneration: automaticGeneration,
                 completion: completion)
         }
@@ -332,34 +375,39 @@ final class TextInjector {
     private func deliverInProcess(
         _ injected: InjectedText,
         into editor: any InjectableTextView,
-        expectedKeyword: String?,
-        keywordLength: Int,
+        trigger: TextReplacementTrigger?,
         automaticGeneration: AutomaticGeneration?,
         isValid: @MainActor () -> Bool,
         completion: DeliveryCompletion
     ) async {
         defer { completion.settle() }
+        let state = await inProcessReplacementState(
+            in: editor, trigger: trigger, automaticGeneration: automaticGeneration, isValid: isValid)
+        guard case .matched(let range) = state, !Task.isCancelled, isValid(),
+            inProcessDeliveryIsAllowed(automaticGeneration: automaticGeneration, editor: editor)
+        else { return }
+        editor.inject(injected, over: range)
+        completion.confirm()
+    }
+
+    private func inProcessReplacementState(
+        in editor: any InjectableTextView,
+        trigger: TextReplacementTrigger?,
+        automaticGeneration: AutomaticGeneration?,
+        isValid: @MainActor () -> Bool
+    ) async -> TextReplacementPolicy.KeywordState {
         for _ in 0..<Self.convergenceAttempts {
             // The tap runs ahead of AppKit, so looking before the wait reads a stale view as a miss.
-            if keywordLength > 0 {
-                guard await wait(for: Self.convergenceInterval) else { return }
+            if trigger != nil {
+                guard await wait(for: Self.convergenceInterval) else { return .rejected }
             }
             guard isValid(),
                 inProcessDeliveryIsAllowed(automaticGeneration: automaticGeneration, editor: editor)
-            else { return }
-            switch editor.keywordReplacementState(
-                expectedKeyword: expectedKeyword, keywordLength: keywordLength)
-            {
-            case .matched(let range):
-                editor.inject(injected, over: range)
-                completion.confirm()
-                return
-            case .rejected:
-                return
-            case .pending:
-                continue
-            }
+            else { return .rejected }
+            let state = editor.keywordReplacementState(trigger: trigger)
+            if state != .pending { return state }
         }
+        return .rejected
     }
 
     private func inProcessDeliveryIsAllowed(
@@ -373,8 +421,7 @@ final class TextInjector {
     private func performDelivery(
         _ injected: InjectedText,
         targetApp: NSRunningApplication?,
-        expectedKeyword: String?,
-        keywordLength: Int,
+        trigger: TextReplacementTrigger?,
         automaticGeneration: AutomaticGeneration?,
         completion: DeliveryCompletion
     ) async {
@@ -392,20 +439,18 @@ final class TextInjector {
         let accessibilityReplacement = await replaceUsingAccessibility(
             injected,
             targetApp: targetApp,
-            expectedKeyword: expectedKeyword,
-            keywordLength: keywordLength,
+            trigger: trigger,
             automaticGeneration: automaticGeneration)
         if accessibilityReplacement == .delivered {
             completion.confirm()
             return
         }
-        guard accessibilityReplacement.fallsBackToEvents else { return }
-        if let last = expectedKeyword?.last, last.isNewline || last == "\t" { return }
+        guard accessibilityReplacement.fallsBackToEvents, trigger?.allowsEventDelivery != false else { return }
 
         guard
             await deliverUsingEvents(
                 injected.text,
-                keywordLength: keywordLength,
+                keywordLength: trigger?.suffix.count ?? 0,
                 targetApp: targetApp,
                 automaticGeneration: automaticGeneration)
         else { return }
@@ -654,22 +699,28 @@ final class TextInjector {
     private func replaceUsingAccessibility(
         _ injected: InjectedText,
         targetApp: NSRunningApplication?,
-        expectedKeyword: String?,
-        keywordLength: Int,
+        trigger: TextReplacementTrigger?,
         automaticGeneration: AutomaticGeneration?
     ) async -> AccessibilityReplacement {
         guard let targetApp else { return .unavailable }
         let state = await accessibilityTarget(
             in: targetApp,
-            expectedKeyword: expectedKeyword,
-            keywordLength: keywordLength,
+            trigger: trigger,
             automaticGeneration: automaticGeneration)
         guard case .ready(let target) = state else {
             if case .rejected = state { return .rejected }
             return .unavailable
         }
 
-        guard setSelectedRange(target.replacementRange, in: target.element) else {
+        guard deliveryIsAllowed(
+            automaticGeneration: automaticGeneration, targetApp: targetApp,
+            promptForInteractiveAccessibility: false)
+        else { return .rejected }
+
+        guard isAttributeSettable(kAXSelectedTextRangeAttribute, in: target.element),
+            isAttributeSettable(kAXSelectedTextAttribute, in: target.element),
+            setSelectedRange(target.replacementRange, in: target.element)
+        else {
             return .unavailable
         }
         guard
@@ -705,15 +756,13 @@ final class TextInjector {
     /// Rule 2: a renderer applies the keystroke before it says so, so a short lag is not a mismatch.
     private func accessibilityTarget(
         in targetApp: NSRunningApplication,
-        expectedKeyword: String?,
-        keywordLength: Int,
+        trigger: TextReplacementTrigger?,
         automaticGeneration: AutomaticGeneration?
     ) async -> AccessibilityTargetState {
         for attempt in 0..<Self.convergenceAttempts {
             let state = inspectAccessibilityTarget(
                 in: targetApp,
-                expectedKeyword: expectedKeyword,
-                keywordLength: keywordLength)
+                trigger: trigger)
             guard case .pending = state else { return state }
             guard attempt < Self.convergenceAttempts - 1,
                 automaticGeneration != nil,
@@ -729,18 +778,17 @@ final class TextInjector {
 
     private func inspectAccessibilityTarget(
         in targetApp: NSRunningApplication,
-        expectedKeyword: String?,
-        keywordLength: Int
+        trigger: TextReplacementTrigger?
     ) -> AccessibilityTargetState {
+        let unreadable: AccessibilityTargetState =
+            trigger?.leadingBoundary == .unverified ? .rejected : .unavailable
         guard let element = AccessibilityText.focusedElement(in: targetApp),
             !usesTextMarkerSelection(element),
-            isAttributeSettable(kAXSelectedTextRangeAttribute, in: element),
-            isAttributeSettable(kAXSelectedTextAttribute, in: element),
             let value = stringValue(in: element),
             let originalRange = selectedRange(in: element)
-        else { return .unavailable }
+        else { return unreadable }
 
-        guard keywordLength > 0 else {
+        guard let trigger else {
             // Offsets its own value cannot address are a broken tier, not proof the document moved.
             guard Range(originalRange, in: value) != nil else { return .unavailable }
             return .ready(
@@ -748,9 +796,10 @@ final class TextInjector {
                     element: element, value: value, originalRange: originalRange,
                     replacementRange: originalRange))
         }
-        guard let expectedKeyword, expectedKeyword.count == keywordLength else { return .rejected }
+        guard originalRange.length == 0 else { return .rejected }
+        guard Range(originalRange, in: value) != nil else { return unreadable }
         switch TextReplacementPolicy.keywordState(
-            value: value, selectedRange: originalRange, keyword: expectedKeyword)
+            value: value, selectedRange: originalRange, trigger: trigger)
         {
         case .matched(let replacementRange):
             return .ready(

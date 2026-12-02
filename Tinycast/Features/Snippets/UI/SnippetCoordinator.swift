@@ -463,12 +463,18 @@ final class SnippetCoordinator {
     ) {
         let confirmation =
             record.snippet.showsConfirmation ? String(localized: "Inserted \(record.snippet.name)") : nil
+        let trigger = match.map {
+            TextReplacementTrigger(suffix: $0.typedSuffix, leadingBoundary: $0.leadingBoundary)
+        }
         if !result.missingArguments.isEmpty {
             promptSnippetArguments(
                 record: record,
                 records: records,
                 context: context,
                 missingArgs: result.missingArguments,
+                target: target,
+                trigger: trigger,
+                automaticGeneration: automaticGeneration,
                 onCancel: { [weak self] in
                     self?.injector.cancelArgumentPrompt(
                         automaticGeneration: automaticGeneration,
@@ -478,7 +484,8 @@ final class SnippetCoordinator {
                     self?.completeSnippetExpansion(
                         result,
                         target: target,
-                        match: match,
+                        trigger: trigger,
+                        keptDelimiter: match?.keptDelimiter ?? "",
                         automaticGeneration: automaticGeneration,
                         confirmation: confirmation)
                 })
@@ -487,7 +494,8 @@ final class SnippetCoordinator {
         completeSnippetExpansion(
             result,
             target: target,
-            match: match,
+            trigger: trigger,
+            keptDelimiter: match?.keptDelimiter ?? "",
             automaticGeneration: automaticGeneration,
             confirmation: confirmation)
     }
@@ -497,13 +505,22 @@ final class SnippetCoordinator {
         records: [StoredSnippet],
         context: SnippetTemplateEngine.ExpansionContext,
         missingArgs: [SnippetTemplateEngine.MissingArgument],
+        target: InjectionTarget? = nil,
+        trigger: TextReplacementTrigger? = nil,
+        automaticGeneration: UInt? = nil,
         onCancel: @escaping @MainActor () -> Void,
         onExpanded: @escaping @MainActor (SnippetTemplateEngine.ExpansionResult) -> Void
     ) {
         // The open dialog would refuse this prompt, and its end must not clear the flag under it.
         guard !core.isShowingDialog else { return onCancel() }
-        listener.isPromptingForArguments = true
         Task {
+            if let trigger, let automaticGeneration {
+                guard await injector.canPromptForAutomaticExpansion(
+                    trigger: trigger, target: target, generation: automaticGeneration)
+                else { return }
+            }
+            guard !core.isShowingDialog else { return onCancel() }
+            listener.isPromptingForArguments = true
             let arguments = await core.fillSnippetArguments(
                 snippetName: record.snippet.name,
                 arguments: missingArgs)
@@ -521,19 +538,17 @@ final class SnippetCoordinator {
     private func completeSnippetExpansion(
         _ result: SnippetTemplateEngine.ExpansionResult,
         target: InjectionTarget?,
-        match: SnippetKeywordPolicy.Match?,
+        trigger: TextReplacementTrigger?,
+        keptDelimiter: String,
         automaticGeneration: UInt?,
         confirmation: String?
     ) {
-        let delimiter = match?.keptDelimiter ?? ""
-        let suffix = match?.typedSuffix
         injector.deliver(
             InjectedText(
-                result.text + delimiter,
-                cursorOffsetFromEnd: result.cursorOffsetFromEnd.map { $0 + delimiter.count }),
+                result.text + keptDelimiter,
+                cursorOffsetFromEnd: result.cursorOffsetFromEnd.map { $0 + keptDelimiter.count }),
             target: target,
-            expectedKeyword: suffix,
-            keywordLength: suffix?.count ?? 0,
+            trigger: trigger,
             automaticGeneration: automaticGeneration,
             onDelivered: { [weak self] in
                 guard let self, let confirmation else { return }

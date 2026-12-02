@@ -4,13 +4,12 @@ import AppKit
 extension InjectableTextView {
     /// Where the typed keyword sits — `.pending` until AppKit has handed us the keystroke itself.
     func keywordReplacementState(
-        expectedKeyword: String?, keywordLength: Int
+        trigger: TextReplacementTrigger?
     ) -> TextReplacementPolicy.KeywordState {
         let selection = selectedRange()
-        guard keywordLength > 0 else { return .matched(selection) }
-        guard let expectedKeyword, expectedKeyword.count == keywordLength else { return .rejected }
+        guard let trigger else { return .matched(selection) }
         return TextReplacementPolicy.keywordState(
-            value: string, selectedRange: selection, keyword: expectedKeyword)
+            value: string, selectedRange: selection, trigger: trigger)
     }
 
     /// Replaces `range` and leaves the caret where the text asks, undoable in the view's own manager.

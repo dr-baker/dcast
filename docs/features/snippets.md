@@ -214,9 +214,10 @@ inactivity. Keywords of up to 256 characters are matched case-sensitively by lon
 Duplicates resolve by file identity. Tinycast-tagged synthetic events are ignored.
 
 **Immediately** is the default. The keyword must begin after a delimiter or at the start of the
-buffer. **Expand within words** also allows a keyword at the end of a longer word. **After delimiter,
-keep it** and **After delimiter, discard it** both wait for a delimiter and require a leading
-boundary. Spaces, punctuation, Tab and Return can act as delimiters. Hyphens and underscores are
+field. Dcast checks that boundary against the field when it can read the text. In fields that hide
+their text, type the leading delimiter too. **Expand within words** also allows a keyword at the end
+of a longer word. **After delimiter, keep it** and **After delimiter, discard it** both wait for a
+delimiter and require a leading boundary. Spaces, punctuation, Tab and Return can act as delimiters. Hyphens and underscores are
 part of a word. Tab and Return expand in text fields that expose the resulting text to Accessibility.
 
 By default a keyword also used by macOS Text Replacements is left to macOS. **Override macOS text
@@ -356,9 +357,12 @@ where every clause is a rule in it.
 
 1. The focused element exposes `AXSelectedTextMarkerRange` → a renderer surface. Skip Accessibility.
 2. The trigger is not at the caret yet → wait, up to 40 ms. Never arrives or differs → refuse.
+   Check its leading boundary unless **Expand within words** applies.
 3. Write over Accessibility, read the value back. Matches → done. Unchanged → events. Moved some
    other way → refuse.
 4. Events: delete the keyword, then paste (long or multiline) or type in four-unit keystrokes.
+   If the target hides its text and the trigger requires a boundary, the tap must have observed a
+   leading delimiter.
 5. Nothing landed → say so.
 
 **Rule 1: a renderer's Accessibility surface is not authoritative.** Chromium and Monaco publish
@@ -471,9 +475,13 @@ a given app takes is a manual check.
 - Edit from a filtered snippet list, then save or cancel: its search and selection are restored.
 - Cancel a new draft: no file appears. Change an edited file externally: Save reports a conflict and
   keeps the draft, without overwriting the external edit.
-- Type a keyword in the **ChatGPT composer inside a Chromium browser**: it expands. This is rule 1 and
-  rule 4 together: the composer is skipped over Accessibility and typed into in four-unit keystrokes.
-- Type one in a **VSCodium editor pane**: it expands, where the Accessibility value stays empty.
+- Type a space and then a keyword in the **ChatGPT composer inside a Chromium browser**: it expands.
+  This is rule 1 and rule 4 together: the composer is skipped over Accessibility and typed into in
+  four-unit keystrokes.
+- Type a space and then a keyword in a **VSCodium editor pane**: it expands, where the Accessibility
+  value stays empty.
+- Move the caret into a word and type a keyword that would complete it: the word stays as typed
+  unless **Expand within words** is on.
 - Type one in **Notes or Mail**: still the atomic Accessibility replacement, not events.
 - Type a keyword, then keep typing before the expansion lands: the expansion is abandoned rather than
   landing mid-word.
