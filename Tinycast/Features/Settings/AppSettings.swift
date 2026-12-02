@@ -445,6 +445,26 @@ final class AppSettings {
         didSet { defaults.set(snippetsEnabled, forKey: Key.snippetsEnabled.rawValue) }
     }
 
+    var snippetExpansionEnabled: Bool {
+        didSet { defaults.set(snippetExpansionEnabled, forKey: Key.snippetExpansionEnabled.rawValue) }
+    }
+
+    var canExpandSnippetKeywords: Bool { snippetsEnabled && snippetExpansionEnabled }
+
+    var snippetExpansionMode: SnippetExpansionMode {
+        didSet { defaults.set(snippetExpansionMode.rawValue, forKey: Key.snippetExpansionMode.rawValue) }
+    }
+
+    var snippetsExpandWithinWords: Bool {
+        didSet { defaults.set(snippetsExpandWithinWords, forKey: Key.snippetsExpandWithinWords.rawValue) }
+    }
+
+    var snippetsOverrideSystemReplacements: Bool {
+        didSet {
+            defaults.set(snippetsOverrideSystemReplacements, forKey: Key.snippetsOverrideSystemReplacements.rawValue)
+        }
+    }
+
     /// Off out of the box: on means Tinycast may read a selection anywhere and type over it.
     var quickActionsEnabled: Bool {
         didSet { defaults.set(quickActionsEnabled, forKey: Key.quickActionsEnabled.rawValue) }
@@ -775,6 +795,10 @@ final class AppSettings {
         case .customCommandsEnabled: adopt(\.customCommandsEnabled, from: stored)
         case .customCommandsShowInLauncher: adopt(\.customCommandsShowInLauncher, from: stored)
         case .snippetsEnabled: adopt(\.snippetsEnabled, from: stored)
+        case .snippetExpansionEnabled: adopt(\.snippetExpansionEnabled, from: stored)
+        case .snippetExpansionMode: adopt(\.snippetExpansionMode, from: stored)
+        case .snippetsExpandWithinWords: adopt(\.snippetsExpandWithinWords, from: stored)
+        case .snippetsOverrideSystemReplacements: adopt(\.snippetsOverrideSystemReplacements, from: stored)
         case .snippetsShowInLauncher: adopt(\.snippetsShowInLauncher, from: stored)
         case .snippetsFolder: adopt(\.snippetsFolder, from: stored)
         case .snippetDefaultAction: adopt(\.snippetDefaultAction, from: stored)
@@ -1004,6 +1028,11 @@ final class AppSettings {
             defaults.object(forKey: Key.customCommandsShowInLauncher.rawValue) == nil
             || defaults.bool(forKey: Key.customCommandsShowInLauncher.rawValue)
         snippetsEnabled = defaults.bool(forKey: Key.snippetsEnabled.rawValue)
+        snippetExpansionEnabled = defaults.object(forKey: Key.snippetExpansionEnabled.rawValue) as? Bool ?? true
+        snippetExpansionMode = defaults.string(forKey: Key.snippetExpansionMode.rawValue)
+            .flatMap(SnippetExpansionMode.init(rawValue:)) ?? .immediately
+        snippetsExpandWithinWords = defaults.bool(forKey: Key.snippetsExpandWithinWords.rawValue)
+        snippetsOverrideSystemReplacements = defaults.bool(forKey: Key.snippetsOverrideSystemReplacements.rawValue)
         quickActionsEnabled = defaults.bool(forKey: Key.quickActionsEnabled.rawValue)
         snippetsShowInLauncher =
             defaults.object(forKey: Key.snippetsShowInLauncher.rawValue) == nil

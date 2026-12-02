@@ -127,7 +127,7 @@ final class SnippetKeywordListener: HealthCheckable {
     @ObservationIgnored private var policy = SnippetKeywordPolicy()
     @ObservationIgnored private var onUserActivity: (() -> Void)?
     @ObservationIgnored
-    private var onMatch: ((StoredSnippet.ID, String, Int, InjectionTarget?) -> Void)?
+    private var onMatch: ((SnippetKeywordPolicy.Match, InjectionTarget?) -> Void)?
     @ObservationIgnored private var matchTask: Task<Void, Never>?
     var isPromptingForArguments = false {
         didSet { clearBuffer() }
@@ -138,6 +138,7 @@ final class SnippetKeywordListener: HealthCheckable {
     private let tapController: any SnippetKeywordTapControlling
     private let accessibilityTrusted: () -> Bool
     private let secureEventInputEnabled: () -> Bool
+    private let hasSystemReplacement: (String) -> Bool
     private let now: () -> Date
     private let syntheticEventTag: Int64
     private let logsTapFailures: Bool
@@ -146,6 +147,9 @@ final class SnippetKeywordListener: HealthCheckable {
         tapController: (any SnippetKeywordTapControlling)? = nil,
         accessibilityTrusted: @escaping () -> Bool = AXIsProcessTrusted,
         secureEventInputEnabled: @escaping () -> Bool = IsSecureEventInputEnabled,
+        hasSystemReplacement: @escaping (String) -> Bool = {
+            NSSpellChecker.shared.userReplacementsDictionary.keys.contains($0)
+        },
         now: @escaping () -> Date = Date.init,
         syntheticEventTag: Int64,
         logsTapFailures: Bool = true
@@ -153,6 +157,7 @@ final class SnippetKeywordListener: HealthCheckable {
         self.tapController = tapController ?? SystemSnippetKeywordTapController()
         self.accessibilityTrusted = accessibilityTrusted
         self.secureEventInputEnabled = secureEventInputEnabled
+        self.hasSystemReplacement = hasSystemReplacement
         self.now = now
         self.syntheticEventTag = syntheticEventTag
         self.logsTapFailures = logsTapFailures
@@ -168,13 +173,21 @@ final class SnippetKeywordListener: HealthCheckable {
 
     func start(
         onUserActivity: @escaping () -> Void,
-        onMatch: @escaping (StoredSnippet.ID, String, Int, InjectionTarget?) -> Void
+        onMatch: @escaping (SnippetKeywordPolicy.Match, InjectionTarget?) -> Void
     ) {
         self.onUserActivity = onUserActivity
         self.onMatch = onMatch
         installObserversIfNeeded()
         healthTicker?.subscribe(self)
         syncTapPresence()
+    }
+
+    func configure(_ options: SnippetKeywordPolicy.Options) {
+        guard policy.options != options else { return }
+        matchTask?.cancel()
+        matchTask = nil
+        policy.configure(options)
+        onUserActivity?()
     }
 
     func stop() {
@@ -326,14 +339,16 @@ final class SnippetKeywordListener: HealthCheckable {
     ) {
         guard isRequested, status == .active, !isPromptingForArguments else { return }
         let flags = CGEventFlags(rawValue: flagsRaw)
+        let controlDelimiter = Self.controlDelimiters[keyCode]
         let input = SnippetKeywordPolicy.classifyInput(
-            text: text,
+            text: controlDelimiter ?? text,
             isSynthetic: eventUserData == syntheticEventTag,
             secureEventInputEnabled: secureEventInputEnabled,
             isFlagsChanged: typeRaw == CGEventType.flagsChanged.rawValue,
             isKeyDown: typeRaw == CGEventType.keyDown.rawValue,
             hasCommandOrControl: flags.contains(.maskCommand) || flags.contains(.maskControl),
-            isResetKey: Self.resetKeyCodes.contains(keyCode),
+            isResetKey: Self.resetKeyCodes.contains(keyCode)
+                || (controlDelimiter != nil && policy.options.mode == .immediately),
             isDeleteBackward: keyCode == kVK_Delete)
         if input != .ignored { userActivity() }
         guard let match = policy.process(input, at: now()) else { return }
@@ -343,15 +358,21 @@ final class SnippetKeywordListener: HealthCheckable {
         matchTask = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
             self.matchTask = nil
-            self.onMatch?(match.snippetID, match.keyword, match.deletionCount, target)
+            if self.policy.options.defersToSystemReplacements, self.hasSystemReplacement(match.keyword) {
+                return
+            }
+            self.onMatch?(match, target)
         }
     }
 
+    private static let controlDelimiters: [Int: String] = [
+        kVK_Return: "\r",
+        kVK_ANSI_KeypadEnter: "\r",
+        kVK_Tab: "\t"
+    ]
+
     private static let resetKeyCodes: Set<Int> = [
-        kVK_Return,
-        kVK_ANSI_KeypadEnter,
         kVK_Escape,
-        kVK_Tab,
         kVK_LeftArrow,
         kVK_RightArrow,
         kVK_UpArrow,

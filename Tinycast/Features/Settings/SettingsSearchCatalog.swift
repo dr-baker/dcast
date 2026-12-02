@@ -433,6 +433,18 @@ enum SettingsSearchCatalog {
             .snippetsSnippets, "Default action",
             keywords: ["enter", "return", "paste", "copy", "primary"]),
         .init(
+            .snippetsExpansion, "Expand keywords automatically",
+            keywords: ["typing", "pause", "disable", "text expansion"]),
+        .init(
+            .snippetsExpansion, "Expansion mode",
+            keywords: ["delimiter", "immediate", "space", "punctuation"]),
+        .init(
+            .snippetsExpansion, "Expand within words",
+            keywords: ["boundary", "whole word", "suffix"]),
+        .init(
+            .snippetsExpansion, "Override macOS text replacements",
+            keywords: ["system snippets", "duplicate keywords"]),
+        .init(
             group: .snippetsCommands, "Snippet commands",
             keywords: ["shortcut", "hotkey", "launcher", "browser"]),
         .init(

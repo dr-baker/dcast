@@ -439,7 +439,7 @@ final class AppCore {
                 self.hotKeys.removeSnippetBindings(keeping: snapshot.fileIDs)
             }
             // Off out of the box, so an unused feature costs no load, watcher or tap.
-            if settings.snippetsEnabled { snippetCoordinator.startSnippetKeywordListener() }
+            snippetCoordinator.applySnippetKeywordExpansion()
             // Unconditional: a disabled feature has to take its command rows down with it.
             snippetCoordinator.applySnippetsLauncherPresence()
 
@@ -864,6 +864,13 @@ final class AppCore {
                 _ = $0.fileSearchRemovedDefaultPatterns
             }, reproject: { $0.fileSearchCoordinator.applyPolicy() })
         track({ _ = $0.snippetsEnabled }, reproject: { $0.snippetCoordinator.applySnippetsEnabled() })
+        track(
+            {
+                _ = $0.snippetExpansionEnabled
+                _ = $0.snippetExpansionMode
+                _ = $0.snippetsExpandWithinWords
+                _ = $0.snippetsOverrideSystemReplacements
+            }, reproject: { $0.snippetCoordinator.applySnippetKeywordExpansion() })
         // Not a feature switch, but the same re-projection: a combo has the chord's ⇧ bit baked in.
         track({ _ = $0.hyperKeyIncludesShift }, reproject: { $0.applyHyperChord() })
         track(

@@ -173,9 +173,13 @@ All `{cursor}` tokens are removed, and the first one sets where the cursor goes.
 
 Give a snippet a keyword, and typing that keyword in any app replaces it with the snippet.
 
-- Keywords **aren't case-sensitive, and the longest match wins**, so a more specific keyword takes
-  priority.
-- The typing buffer holds at most 256 characters. It resets when you switch apps, when Secure Event
+- Keywords are case-sensitive. **Immediately** expands at the end of a keyword that starts at a
+  word boundary. Turn on **Expand within words** to also match inside longer words.
+- Use **After delimiter, keep it** or **After delimiter, discard it** to wait for a space or
+  punctuation. If a keyword is also a macOS text replacement, Tinycast normally leaves it to macOS.
+  The **Override macOS text replacements** switch is available in immediate mode.
+- **Expand keywords automatically** can be turned off while manual insertion remains available.
+- Keywords can be up to 256 characters. The typing buffer resets when you switch apps, when Secure Event
   Input turns on, when you press arrow keys or shortcuts with modifiers, and after **15 seconds**
   without typing.
 - If you keep typing before an expansion happens, the expansion is canceled so it can't land in the

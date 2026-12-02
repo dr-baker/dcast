@@ -47,6 +47,9 @@ extension SettingsBackup {
             customCommandsEnabled: s.customCommandsEnabled,
             customCommandsShowInLauncher: s.customCommandsShowInLauncher,
             snippetsShowInLauncher: s.snippetsShowInLauncher,
+            snippetExpansionMode: s.snippetExpansionMode.rawValue,
+            snippetsExpandWithinWords: s.snippetsExpandWithinWords,
+            snippetsOverrideSystemReplacements: s.snippetsOverrideSystemReplacements,
             snippetDefaultAction: s.snippetDefaultAction.rawValue,
             navigationEnabled: s.navigationEnabled,
             menuSearchDisabledApps: s.menuSearchDisabledApps,
@@ -348,6 +351,18 @@ extension SettingsBackup {
         }
         if let flag = s.snippetsShowInLauncher {
             settings.snippetsShowInLauncher = flag
+            count += 1
+        }
+        if let mode = s.snippetExpansionMode.flatMap(SnippetExpansionMode.init(rawValue:)) {
+            settings.snippetExpansionMode = mode
+            count += 1
+        }
+        if let flag = s.snippetsExpandWithinWords {
+            settings.snippetsExpandWithinWords = flag
+            count += 1
+        }
+        if let flag = s.snippetsOverrideSystemReplacements {
+            settings.snippetsOverrideSystemReplacements = flag
             count += 1
         }
         if let raw = s.snippetDefaultAction, let action = SnippetDefaultAction(rawValue: raw) {

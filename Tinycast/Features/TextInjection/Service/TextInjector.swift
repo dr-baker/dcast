@@ -46,7 +46,14 @@ enum TextReplacementPolicy {
         let beforeCursor = value[..<selectedStringRange.lowerBound]
         guard beforeCursor.count >= keyword.count else { return .pending }
         let start = beforeCursor.index(beforeCursor.endIndex, offsetBy: -keyword.count)
-        guard beforeCursor[start...].lowercased() == keyword.lowercased() else { return .rejected }
+        let observed = beforeCursor[start...]
+        let sameText = observed == keyword
+        let equivalentLineBreak = keyword.last?.isNewline == true
+            && observed.last?.isNewline == true && observed.dropLast() == keyword.dropLast()
+        if !sameText, !equivalentLineBreak {
+            if keyword.count > 1, beforeCursor.hasSuffix(keyword.dropLast()) { return .pending }
+            return .rejected
+        }
         return .matched(NSRange(start..<beforeCursor.endIndex, in: value))
     }
 
@@ -173,7 +180,7 @@ final class TextInjector {
         targetApp: NSRunningApplication?
     ) -> Bool {
         guard generation == automaticGeneration,
-            settings.snippetsEnabled,
+            settings.canExpandSnippetKeywords,
             Permissions.isAccessibilityTrusted(),
             targetAcceptsInjection(targetApp)
         else { return false }
@@ -187,7 +194,7 @@ final class TextInjector {
     ) -> Bool {
         switch target {
         case .ownEditor(let editor):
-            return generation == automaticGeneration && settings.snippetsEnabled && editor.isEditable
+            return generation == automaticGeneration && settings.canExpandSnippetKeywords && editor.isEditable
         case .external(let app):
             return automaticExpansionIsAllowed(generation: generation, targetApp: app)
         case nil:
@@ -393,6 +400,7 @@ final class TextInjector {
             return
         }
         guard accessibilityReplacement.fallsBackToEvents else { return }
+        if let last = expectedKeyword?.last, last.isNewline || last == "\t" { return }
 
         guard
             await deliverUsingEvents(
@@ -714,9 +722,9 @@ final class TextInjector {
                     targetApp: targetApp,
                     promptForInteractiveAccessibility: false),
                 await wait(for: Self.convergenceInterval)
-            else { return .unavailable }
+            else { return .rejected }
         }
-        return .unavailable
+        return .rejected
     }
 
     private func inspectAccessibilityTarget(

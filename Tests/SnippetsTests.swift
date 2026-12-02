@@ -740,8 +740,8 @@ struct SnippetsTests {
         editor.string = "Regards, !si"
         editor.setSelectedRange(NSRange(location: 12, length: 0))
         check(
-            "the same stale view behind existing text reads as a mismatch, not a lag",
-            editor.keywordReplacementState(expectedKeyword: "!sig", keywordLength: 4) == .rejected)
+            "the last keystroke can be pending even in a populated editor",
+            editor.keywordReplacementState(expectedKeyword: "!sig", keywordLength: 4) == .pending)
 
         editor.string = "Regards, !sig"
         editor.setSelectedRange(NSRange(location: 13, length: 0))
@@ -848,6 +848,16 @@ struct SnippetsTests {
                 value: "prefix !tcaxprobe",
                 selectedRange: NSRange(location: 17, length: 0),
                 keyword: "!tcaxprobe") == .matched(NSRange(location: 7, length: 10)))
+        check(
+            "a delimiter that has not reached a populated field stays pending",
+            TextReplacementPolicy.keywordState(
+                value: "preceding text tom", selectedRange: NSRange(location: 18, length: 0),
+                keyword: "tom ") == .pending)
+        check(
+            "a received newline resolves to the complete trigger range",
+            TextReplacementPolicy.keywordState(
+                value: "tom\n", selectedRange: NSRange(location: 4, length: 0),
+                keyword: "tom\r") == .matched(NSRange(location: 0, length: 4)))
         check(
             "an AX state with enough text but the wrong suffix is a genuine rejection",
             TextReplacementPolicy.keywordState(
@@ -1737,7 +1747,7 @@ struct SnippetsTests {
             .init(snippetID: "/tmp/short.md", value: "bc"),
             .init(snippetID: "/tmp/long.md", value: "abc"),
             .init(snippetID: "/tmp/z-duplicate.md", value: "!dup"),
-            .init(snippetID: "/tmp/a-duplicate.md", value: "!DUP"),
+            .init(snippetID: "/tmp/a-duplicate.md", value: "!dup"),
             .init(snippetID: "/tmp/trimmed.md", value: "  !trim  "),
             .init(
                 snippetID: "/tmp/too-long.md",
@@ -1746,7 +1756,7 @@ struct SnippetsTests {
 
         let longest = policy.process(.text("abc"), at: base)
         check("keyword matching prefers the longest suffix", longest?.snippetID == "/tmp/long.md")
-        let duplicate = policy.process(.text("!DuP"), at: base.addingTimeInterval(1))
+        let duplicate = policy.process(.text("!dup"), at: base.addingTimeInterval(1))
         check(
             "duplicate keywords resolve by stable snippet identity",
             duplicate?.snippetID == "/tmp/a-duplicate.md")
@@ -1757,7 +1767,8 @@ struct SnippetsTests {
                 == .init(
                     snippetID: "/tmp/trimmed.md",
                     keyword: "!trim",
-                    deletionCount: 5))
+                    delimiter: "",
+                    keepsDelimiter: false))
         check(
             "keywords longer than the buffer cap are excluded",
             !policy.keywords.contains { $0.snippetID == "/tmp/too-long.md" })
@@ -1837,10 +1848,38 @@ struct SnippetsTests {
         _ = policy.process(
             .text(String(repeating: "x", count: SnippetKeywordPolicy.maximumBufferLength + 20)),
             at: base.addingTimeInterval(70))
-        check("keyword buffer is capped", policy.buffer.count == SnippetKeywordPolicy.maximumBufferLength)
+        check("keyword buffer is capped", policy.buffer.count == SnippetKeywordPolicy.maximumBufferLength + 1)
         _ = policy.process(.reset, at: base.addingTimeInterval(71))
         check("navigation and session resets clear the complete buffer", policy.buffer.isEmpty)
 
+        let tom = SnippetKeywordPolicy.Keyword(snippetID: "/tmp/tom.md", value: "tom")
+        func match(_ word: String, options: SnippetKeywordPolicy.Options = .init())
+            -> SnippetKeywordPolicy.Match?
+        {
+            var policy = SnippetKeywordPolicy(keywords: [tom], options: options)
+            for character in word {
+                if let match = policy.process(.text(String(character)), at: base) { return match }
+            }
+            return nil
+        }
+        check("a keyword matches immediately on its own or after punctuation",
+            match("tom")?.typedSuffix == "tom" && match("x.tom")?.typedSuffix == "tom")
+        check("immediate words are case-sensitive and have a leading boundary",
+            ["custom", "customer", "x-tom", "x_tom", "1tom", "TOM"].allSatisfy { match($0) == nil })
+        check("embedded keywords can be opted into in immediate mode",
+            match("custom", options: .init(expandsWithinWords: true))?.typedSuffix == "tom")
+
+        let keeping = SnippetKeywordPolicy.Options(mode: .afterDelimiterKeeping, expandsWithinWords: true)
+        check("keep mode consumes and reinserts punctuation, space, tab, and return",
+            [" ", ".", "\t", "\r"].allSatisfy { delimiter in
+                let hit = match("tom" + delimiter, options: keeping)
+                return hit?.typedSuffix == "tom" + delimiter && hit?.keptDelimiter == delimiter
+            })
+        check("delimiter modes require both boundaries",
+            ["tom", "custom ", "tom-", "tom_", "tomb "].allSatisfy { match($0, options: keeping) == nil })
+        let discarded = match("tom.", options: .init(mode: .afterDelimiterDiscarding))
+        check("discard mode consumes punctuation without reinserting it",
+            discarded?.typedSuffix == "tom." && discarded?.keptDelimiter == "")
     }
 
     private static func testKeywordLifecycle() {
@@ -1940,16 +1979,18 @@ struct SnippetsTests {
         let permissions = FakeSnippetPermissions()
         let tap = FakeSnippetKeywordTapController()
         tap.installFailuresRemaining = 1
+        var systemReplacement: String?
         let listener = SnippetKeywordListener(
             tapController: tap,
             accessibilityTrusted: { permissions.accessibility },
             secureEventInputEnabled: { false },
+            hasSystemReplacement: { $0 == systemReplacement },
             now: { Date(timeIntervalSince1970: 1_000) },
             syntheticEventTag: 123,
             logsTapFailures: false)
         var activityCount = 0
 
-        listener.start(onUserActivity: { activityCount += 1 }, onMatch: { _, _, _, _ in })
+        listener.start(onUserActivity: { activityCount += 1 }, onMatch: { _, _ in })
         check(
             "real listener waits without permissions and does not install",
             listener.status == .needsAccessibility && tap.installCount == 0)
@@ -2002,7 +2043,7 @@ struct SnippetsTests {
         listener.userActivity()
         check("user activity cancels delivery again after the prompt", activityCount == 2)
 
-        listener.start(onUserActivity: { activityCount += 1 }, onMatch: { _, _, _, _ in })
+        listener.start(onUserActivity: { activityCount += 1 }, onMatch: { _, _ in })
         check(
             "real listener repeated start does not install a second tap",
             listener.status == .active && tap.installCount == 2)
@@ -2011,7 +2052,7 @@ struct SnippetsTests {
             "/tmp/argument-listener.md", Snippet(name: "Test", text: "{argument}", keyword: "#test"))
         listener.update([snippet])
         var matches = 0
-        listener.start(onUserActivity: { activityCount += 1 }, onMatch: { _, _, _, _ in matches += 1 })
+        listener.start(onUserActivity: { activityCount += 1 }, onMatch: { _, _ in matches += 1 })
         func typeKeyword() {
             for character in "#test" {
                 listener.processEvent(
@@ -2032,6 +2073,15 @@ struct SnippetsTests {
         listener.isPromptingForArguments = false
         try? await Task.sleep(for: .milliseconds(10))
         check("argument text cannot trigger nested expansion", matches == 1)
+
+        systemReplacement = "#test"
+        typeKeyword()
+        try? await Task.sleep(for: .milliseconds(10))
+        check("automatic expansion defers to matching macOS replacements", matches == 1)
+        listener.configure(.init(overridesSystemReplacements: true))
+        typeKeyword()
+        try? await Task.sleep(for: .milliseconds(10))
+        check("immediate mode can opt out of deferring to macOS", matches == 2)
 
         tap.state = .disabled
         listener.healthCheck()
@@ -2067,7 +2117,7 @@ struct SnippetsTests {
         check(
             "real listener stop is authoritative",
             listener.status == .off && tap.state == .absent)
-        listener.start(onUserActivity: { activityCount += 1 }, onMatch: { _, _, _, _ in })
+        listener.start(onUserActivity: { activityCount += 1 }, onMatch: { _, _ in })
         listener.stop()
         check(
             "real listener rapid on and off leaves no tap",
@@ -2169,7 +2219,7 @@ final class ClipboardManager {
 
 @MainActor
 final class AppSettings {
-    var snippetsEnabled = false
+    var canExpandSnippetKeywords = false
 }
 
 enum Permissions {

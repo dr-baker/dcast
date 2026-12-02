@@ -58,16 +58,16 @@ The store runs only while the feature is enabled: launch starts it for an enable
 user who never enables snippets pays for no load, no directory watcher and no event tap.
 
 **Settings → Snippets** carries the feature switch and its launcher-visibility companion. The switch
-is the whole feature, keyword expansion included (there is no separate expansion toggle), so
-enabling it doubles as keyword-expansion consent: it confirms with an explanation first, then
+enables the whole feature and grants keyword-expansion consent. It confirms with an explanation, then
 requests Accessibility, and it ships off. Switching it off is a full teardown (the keyword listener,
 the store and its watchers stop, and the launcher section disappears) while the files and the toggle
 states survive for re-enabling. "Show in launcher" takes the section and the two Snippet commands out
 of the launcher together; keyword expansion and the browser's shortcut keep working.
 `snippetsShowInLauncher` travels in settings backups; `snippetsEnabled` deliberately does not, so an
 import can never enable keystroke listening, which is why either importer's summary says the switch is
-still off when snippets land, so a dormant keyword doesn't read as a broken one. `AppCore`'s settings
-sinks re-project on every change.
+still off when snippets land, so a dormant keyword doesn't read as a broken one. The separate
+**Expand keywords automatically** switch pauses the listener while search and manual insertion keep
+working. Both switches stay local.
 
 ## Importing from Raycast
 
@@ -210,8 +210,18 @@ The listener never prompts from startup, a callback, or its health check. It pre
 installs or repairs the tap when they become available, and tears it down after revocation, logout, or
 disabling the setting. `stop()` is authoritative and clears the buffer. The buffer also resets on app
 or session changes, Secure Event Input, navigation and modifier shortcuts, and 15 seconds of
-inactivity. It is capped at 256 characters. Keywords are matched case-insensitively by longest suffix;
-duplicates resolve by file identity. Tinycast-tagged synthetic events are ignored.
+inactivity. Keywords of up to 256 characters are matched case-sensitively by longest suffix.
+Duplicates resolve by file identity. Tinycast-tagged synthetic events are ignored.
+
+**Immediately** is the default. The keyword must begin after a delimiter or at the start of the
+buffer. **Expand within words** also allows a keyword at the end of a longer word. **After delimiter,
+keep it** and **After delimiter, discard it** both wait for a delimiter and require a leading
+boundary. Spaces, punctuation, Tab and Return can act as delimiters. Hyphens and underscores are
+part of a word. Tab and Return expand in text fields that expose the resulting text to Accessibility.
+
+By default a keyword also used by macOS Text Replacements is left to macOS. **Override macOS text
+replacements** lets immediate mode expand those keywords. The mode and matching options travel in
+settings backups and the settings file.
 
 A match is delivered on a later main-actor turn, never inside the tap callback, so the triggering
 keystroke reaches the target before the argument dialog can take focus. The target is still
@@ -343,7 +353,7 @@ keyword has landed after a single 5 ms pass.
 where every clause is a rule in it.
 
 1. The focused element exposes `AXSelectedTextMarkerRange` → a renderer surface. Skip Accessibility.
-2. The keyword is not at the caret yet → wait, up to 40 ms. Never arrives → events. Wrong → refuse.
+2. The trigger is not at the caret yet → wait, up to 40 ms. Never arrives or differs → refuse.
 3. Write over Accessibility, read the value back. Matches → done. Unchanged → events. Moved some
    other way → refuse.
 4. Events: delete the keyword, then paste (long or multiline) or type in four-unit keystrokes.
@@ -357,11 +367,10 @@ marker range is the reliable tell, so those targets never take the Accessibility
 paste either.
 
 **Rule 2: too little text is not the same as the wrong text.** `TextReplacementPolicy`
-`.pending` means the value is shorter than the keyword (the renderer has not caught up) and is
-retried for up to eight 5 ms passes. `.rejected` means there was enough text and it was not the
-keyword, which is a genuine mismatch and stops delivery. Only an automatic expansion waits; an
-interactive one has no keyword race to lose. The convergence window is why an empty Monaco snapshot
-falls through to events instead of reading as a mismatch.
+`.pending` means the text is shorter than the trigger or the last keystroke may still be in flight.
+It is retried for up to eight 5 ms passes. A mismatch or a trigger that never arrives stops delivery.
+Only automatic expansion waits for typed input. A renderer identified by its text-marker
+selection goes directly to the events path.
 
 **Rule 3: a `kAXErrorSuccess` from the setter is not evidence.** Chromium answers success and applies
 nothing. `confirmsReplacement` rebuilds the exact string the write should have produced and compares

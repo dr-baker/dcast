@@ -120,6 +120,9 @@ enum SettingsFileSchema {
                 return DictationLanguage(rawValue: language) == nil ? nil : .some(language)
             }
         case .snippetsShowInLauncher: return bind(settings, \.snippetsShowInLauncher)
+        case .snippetExpansionMode: return bind(settings, \.snippetExpansionMode)
+        case .snippetsExpandWithinWords: return bind(settings, \.snippetsExpandWithinWords)
+        case .snippetsOverrideSystemReplacements: return bind(settings, \.snippetsOverrideSystemReplacements)
         case .snippetsFolder: return bind(settings, \.snippetsFolder, accept: folder)
         case .snippetDefaultAction: return bind(settings, \.snippetDefaultAction)
         case .snippetsCommands: return launcher.commandsBinding(for: key, owner: .snippets)
@@ -192,6 +195,7 @@ extension SearchSensitivity: SettingsFileRawValue {}
 extension WindowCycle: SettingsFileRawValue {}
 extension ClipboardDefaultAction: SettingsFileRawValue {}
 extension SnippetDefaultAction: SettingsFileRawValue {}
+extension SnippetExpansionMode: SettingsFileRawValue {}
 extension EmojiSkinTone: SettingsFileRawValue {}
 extension EmojiGridColumns: SettingsFileRawValue {}
 extension DictationModel: SettingsFileRawValue {}

@@ -80,6 +80,7 @@ extension SettingsAnchor {
     static let notesCommands = Self(tab: .notes, title: "Commands")
 
     static let snippetsSnippets = Self(tab: .snippets, title: "Snippets")
+    static let snippetsExpansion = Self(tab: .snippets, title: "Keyword expansion")
     static let snippetsCommands = Self(tab: .snippets, title: "Commands")
     static let snippetsLibrary = Self(tab: .snippets, title: "Library")
 

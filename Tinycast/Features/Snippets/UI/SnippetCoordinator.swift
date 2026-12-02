@@ -109,11 +109,10 @@ final class SnippetCoordinator {
             Task { await store.start() }
             // An unchanged library publishes no snapshot, so re-project what the store holds.
             applySnippetsLauncherPresence()
-            startSnippetKeywordListener()
+            applySnippetKeywordExpansion()
             return
         }
-        listener.stop()
-        injector.cancelAutomaticExpansion()
+        applySnippetKeywordExpansion()
         if palette.mode == .snippetEditor { cancelSnippetEditing() }
         store.stop()
         applySnippetsLauncherPresence()
@@ -263,19 +262,27 @@ final class SnippetCoordinator {
     /// How far back `{clipboard offset=N}` reaches; deeper isn't a snippet idiom.
     private static let clipboardHistoryDepth = 20
 
-    func startSnippetKeywordListener() {
+    func applySnippetKeywordExpansion() {
+        guard settings.canExpandSnippetKeywords else {
+            listener.stop()
+            injector.cancelAutomaticExpansion()
+            return
+        }
+        listener.configure(.init(
+            mode: settings.snippetExpansionMode,
+            expandsWithinWords: settings.snippetsExpandWithinWords,
+            overridesSystemReplacements: settings.snippetsOverrideSystemReplacements))
         // `beginAutomaticExpansion` is the gate, so this callback doesn't re-check anything.
         listener.start(
             onUserActivity: { [weak self] in self?.injector.cancelAutomaticExpansion() },
-            onMatch: { [weak self] id, keyword, keywordLength, target in
+            onMatch: { [weak self] match, target in
                 guard let self,
                     let generation = self.injector.beginAutomaticExpansion(target: target)
                 else { return }
                 self.expandSnippet(
-                    id: id,
+                    id: match.snippetID,
                     target: target,
-                    expectedKeyword: keyword,
-                    keywordLength: keywordLength,
+                    match: match,
                     automaticGeneration: generation)
             })
     }
@@ -360,8 +367,7 @@ final class SnippetCoordinator {
     func expandSnippet(
         id: StoredSnippet.ID,
         target: InjectionTarget?,
-        expectedKeyword: String? = nil,
-        keywordLength: Int = 0,
+        match: SnippetKeywordPolicy.Match? = nil,
         automaticGeneration: UInt? = nil
     ) {
         let records = store.snippets
@@ -392,8 +398,7 @@ final class SnippetCoordinator {
                 context: context,
                 result: result,
                 target: target,
-                expectedKeyword: expectedKeyword,
-                keywordLength: keywordLength,
+                match: match,
                 automaticGeneration: automaticGeneration)
             return
         }
@@ -408,8 +413,7 @@ final class SnippetCoordinator {
                 context: context,
                 result: SnippetTemplateEngine.expand(record, snippets: records, context: context),
                 target: target,
-                expectedKeyword: nil,
-                keywordLength: 0,
+                match: nil,
                 automaticGeneration: nil)
         }
     }
@@ -420,8 +424,7 @@ final class SnippetCoordinator {
         context: SnippetTemplateEngine.ExpansionContext,
         result: SnippetTemplateEngine.ExpansionResult,
         target: InjectionTarget?,
-        expectedKeyword: String?,
-        keywordLength: Int,
+        match: SnippetKeywordPolicy.Match?,
         automaticGeneration: UInt?
     ) {
         let confirmation =
@@ -441,8 +444,7 @@ final class SnippetCoordinator {
                     self?.completeSnippetExpansion(
                         result,
                         target: target,
-                        expectedKeyword: expectedKeyword,
-                        keywordLength: keywordLength,
+                        match: match,
                         automaticGeneration: automaticGeneration,
                         confirmation: confirmation)
                 })
@@ -451,8 +453,7 @@ final class SnippetCoordinator {
         completeSnippetExpansion(
             result,
             target: target,
-            expectedKeyword: expectedKeyword,
-            keywordLength: keywordLength,
+            match: match,
             automaticGeneration: automaticGeneration,
             confirmation: confirmation)
     }
@@ -486,16 +487,19 @@ final class SnippetCoordinator {
     private func completeSnippetExpansion(
         _ result: SnippetTemplateEngine.ExpansionResult,
         target: InjectionTarget?,
-        expectedKeyword: String?,
-        keywordLength: Int,
+        match: SnippetKeywordPolicy.Match?,
         automaticGeneration: UInt?,
         confirmation: String?
     ) {
+        let delimiter = match?.keptDelimiter ?? ""
+        let suffix = match?.typedSuffix
         injector.deliver(
-            InjectedText(result.text, cursorOffsetFromEnd: result.cursorOffsetFromEnd),
+            InjectedText(
+                result.text + delimiter,
+                cursorOffsetFromEnd: result.cursorOffsetFromEnd.map { $0 + delimiter.count }),
             target: target,
-            expectedKeyword: expectedKeyword,
-            keywordLength: keywordLength,
+            expectedKeyword: suffix,
+            keywordLength: suffix?.count ?? 0,
             automaticGeneration: automaticGeneration,
             onDelivered: { [weak self] in
                 guard let self, let confirmation else { return }

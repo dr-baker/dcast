@@ -53,24 +53,50 @@ struct SnippetKeywordLifecyclePolicy: Sendable {
     }
 }
 
+enum SnippetExpansionMode: String, CaseIterable, Identifiable, Sendable {
+    case immediately
+    case afterDelimiterKeeping
+    case afterDelimiterDiscarding
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .immediately: String(localized: "Immediately")
+        case .afterDelimiterKeeping: String(localized: "After delimiter, keep it")
+        case .afterDelimiterDiscarding: String(localized: "After delimiter, discard it")
+        }
+    }
+}
+
 struct SnippetKeywordPolicy: Sendable {
     struct Keyword: Equatable, Sendable {
         let snippetID: StoredSnippet.ID
         let value: String
-        let deletionCount: Int
 
         init(snippetID: StoredSnippet.ID, value: String) {
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             self.snippetID = snippetID
-            self.value = trimmed.lowercased()
-            deletionCount = trimmed.count
+            self.value = value.trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
 
     struct Match: Equatable, Sendable {
         let snippetID: StoredSnippet.ID
         let keyword: String
-        let deletionCount: Int
+        let delimiter: String
+        let keepsDelimiter: Bool
+
+        var typedSuffix: String { keyword + delimiter }
+        var keptDelimiter: String { keepsDelimiter ? delimiter : "" }
+    }
+
+    struct Options: Equatable, Sendable {
+        var mode: SnippetExpansionMode = .immediately
+        var expandsWithinWords = false
+        var overridesSystemReplacements = false
+
+        var allowsEmbeddedKeywords: Bool { mode == .immediately && expandsWithinWords }
+        var defersToSystemReplacements: Bool { mode != .immediately || !overridesSystemReplacements }
     }
 
     enum Input: Equatable, Sendable {
@@ -85,16 +111,24 @@ struct SnippetKeywordPolicy: Sendable {
 
     private(set) var keywords: [Keyword] = []
     private(set) var buffer = ""
+    private(set) var options: Options
     private var lastInputAt: Date?
 
-    init(keywords: [Keyword] = []) {
+    init(keywords: [Keyword] = [], options: Options = .init()) {
+        self.options = options
         update(keywords)
+    }
+
+    mutating func configure(_ options: Options) {
+        guard self.options != options else { return }
+        self.options = options
+        reset()
     }
 
     mutating func update(_ keywords: [Keyword]) {
         self.keywords =
             keywords
-            .filter { !$0.value.isEmpty && $0.deletionCount <= Self.maximumBufferLength }
+            .filter { !$0.value.isEmpty && $0.value.count <= Self.maximumBufferLength }
             .sorted {
                 if $0.value.count != $1.value.count { return $0.value.count > $1.value.count }
                 return $0.snippetID < $1.snippetID
@@ -108,6 +142,7 @@ struct SnippetKeywordPolicy: Sendable {
             reset()
         }
 
+        let text: String
         switch input {
         case .ignored:
             return nil
@@ -118,23 +153,46 @@ struct SnippetKeywordPolicy: Sendable {
             lastInputAt = now
             if !buffer.isEmpty { buffer.removeLast() }
             return nil
-        case .text(let text):
+        case .text(let inserted):
             lastInputAt = now
-            buffer.append(text)
-            if buffer.count > Self.maximumBufferLength {
-                buffer.removeFirst(buffer.count - Self.maximumBufferLength)
-            }
+            text = inserted
+            buffer.append(inserted)
+        }
+        defer {
+            // A full-length keyword still needs room for its leading boundary and a delimiter.
+            let limit = Self.maximumBufferLength + 1
+            if buffer.count > limit { buffer.removeFirst(buffer.count - limit) }
         }
 
-        let normalizedBuffer = buffer.lowercased()
-        guard let keyword = keywords.first(where: { normalizedBuffer.hasSuffix($0.value) }) else {
+        var candidate = buffer[...]
+        var delimiter = ""
+        if options.mode != .immediately {
+            guard let last = text.last, Self.isDelimiter(last) else { return nil }
+            candidate = candidate.dropLast()
+            delimiter = String(last)
+        }
+
+        guard let keyword = keywords.first(where: {
+            guard candidate.hasSuffix($0.value) else { return false }
+            guard !options.allowsEmbeddedKeywords,
+                let preceding = candidate.dropLast($0.value.count).last
+            else { return true }
+            return Self.isDelimiter(preceding)
+        }) else {
             return nil
         }
         reset()
         return Match(
             snippetID: keyword.snippetID,
             keyword: keyword.value,
-            deletionCount: keyword.deletionCount)
+            delimiter: delimiter,
+            keepsDelimiter: options.mode == .afterDelimiterKeeping)
+    }
+
+    private static func isDelimiter(_ character: Character) -> Bool {
+        character.isWhitespace
+            || (character.isPunctuation && character != "-" && character != "_")
+            || character.isSymbol
     }
 
     mutating func reset() {

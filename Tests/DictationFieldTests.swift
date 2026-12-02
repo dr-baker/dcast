@@ -393,7 +393,7 @@ struct DictationFieldTests {
 
 @MainActor
 final class AppSettings {
-    var snippetsEnabled = false
+    var canExpandSnippetKeywords = false
     var dictationEnabled = true
     var dictationMode = DictationMode.toggle
     var dictationModel = DictationModel.redux

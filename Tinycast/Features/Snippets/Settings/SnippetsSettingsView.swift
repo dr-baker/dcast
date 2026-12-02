@@ -22,7 +22,7 @@ struct SnippetsSettingsView: View {
                 showsIcon: true,
                 showsHeader: false)
 
-            if settings.snippetsEnabled, mainApp.status.snippetsNeedAccessibility {
+            if settings.canExpandSnippetKeywords, mainApp.status.snippetsNeedAccessibility {
                 Section {
                     LabeledContent {
                         Button("Grant Access…") { Permissions.openAccessibilitySettings() }
@@ -53,6 +53,7 @@ struct SnippetsSettingsView: View {
                         Text("↵ does this, and Paste takes its shortcut.")
                     }
                 }
+                expansionSettings
                 FeatureCommandsSection(owner: .snippets, anchor: .snippetsCommands)
                 library
                 libraryNotices
@@ -61,6 +62,35 @@ struct SnippetsSettingsView: View {
         }
         .formStyle(.grouped)
         .settingsScrollTarget(.snippets)
+    }
+
+    private var expansionSettings: some View {
+        @Bindable var settings = settings
+        return Section {
+            Toggle(isOn: $settings.snippetExpansionEnabled) {
+                SettingsRowTitle(.snippetsExpansion, "Expand keywords automatically")
+            }
+            Group {
+                Picker(selection: $settings.snippetExpansionMode) {
+                    ForEach(SnippetExpansionMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                } label: {
+                    SettingsRowTitle(.snippetsExpansion, "Expansion mode")
+                }
+                if settings.snippetExpansionMode == .immediately {
+                    Toggle(isOn: $settings.snippetsExpandWithinWords) {
+                        SettingsRowTitle(.snippetsExpansion, "Expand within words")
+                    }
+                    Toggle(isOn: $settings.snippetsOverrideSystemReplacements) {
+                        SettingsRowTitle(.snippetsExpansion, "Override macOS text replacements")
+                    }
+                }
+            }
+            .settingsEnabled(settings.snippetExpansionEnabled)
+        } header: {
+            SettingsSectionHeader(.snippetsExpansion)
+        }
     }
 
     private var library: some View {
