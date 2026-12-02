@@ -3,6 +3,7 @@ import AppKit
 enum DcastAppCommand: String {
     case quit
     case wait
+    case running
 }
 
 func fail(_ message: String) -> Never {
@@ -21,7 +22,7 @@ func waitUntil(_ condition: () -> Bool) -> Bool {
 
 let arguments = CommandLine.arguments
 guard arguments.count == 4, let command = DcastAppCommand(rawValue: arguments[1]) else {
-    fail("Usage: dcast-app.swift quit|wait <bundle ID> <app path>")
+    fail("Usage: dcast-app.swift quit|wait|running <bundle ID> <app path>")
 }
 let bundleID = arguments[2]
 let bundleURL = URL(filePath: arguments[3], directoryHint: .isDirectory).resolvingSymlinksInPath()
@@ -33,6 +34,8 @@ func runningApps() -> [NSRunningApplication] {
 }
 
 switch command {
+case .running:
+    exit(runningApps().isEmpty ? EXIT_FAILURE : EXIT_SUCCESS)
 case .quit:
     for app in runningApps() where !app.terminate() && !app.isTerminated {
         fail("Dcast declined to quit.")

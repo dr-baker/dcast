@@ -59,12 +59,28 @@ if [[ "$mode" == --build-only ]]; then
 fi
 
 bundle=$(bundle_id "$product")
+app_control() {
+    xcrun swift "$repo/Scripts/dcast-app.swift" "$1" "$bundle" "$installed"
+}
+
 if [[ -e "$installed" ]]; then
     [[ ! -L "$installed" && "$(bundle_id "$installed")" == "$bundle" ]] \
         || fail "An unrelated bundle already exists at $installed."
     requirement=$(/usr/bin/codesign -d -r- "$installed" 2>&1 | sed -n 's/^designated => //p')
     [[ -n "$requirement" ]] || fail "Could not read the installed Dcast signing requirement."
     /usr/bin/codesign --verify -R "=$requirement" "$product"
+    if manifest=$(/usr/sbin/mtree -c -n -k type,mode,link,sha256digest -p "$product") &&
+        differences=$(/usr/sbin/mtree -p "$installed" <<< "$manifest") &&
+        [[ -z "$differences" ]] &&
+        /usr/bin/codesign --verify --deep --strict "$installed"; then
+        if ! app_control running; then
+            /usr/bin/open -g -a "$installed"
+        fi
+        app_control wait
+        printf 'Dcast is already up to date at %s.\n' "$installed"
+        if [[ "$mode" == --push ]]; then git push origin HEAD:main; fi
+        exit 0
+    fi
 fi
 
 stage=$(mktemp -d /Applications/.dcast-install.XXXXXX)
@@ -77,10 +93,6 @@ trap finish EXIT
 
 /usr/bin/ditto "$product" "$stage/Dcast.app"
 /usr/bin/codesign --verify --deep --strict "$stage/Dcast.app"
-
-app_control() {
-    xcrun swift "$repo/Scripts/dcast-app.swift" "$1" "$bundle" "$installed"
-}
 
 app_control quit
 if [[ -e "$installed" ]]; then
