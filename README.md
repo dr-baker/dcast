@@ -1,11 +1,17 @@
 <h1 align="center">
   <a href="https://tinycast.dev"><img src="docs/images/icon.png" alt="Tinycast app icon" width="128" height="128"></a><br>
-  Tinycast
+  Dcast
 </h1>
 
 <p align="center">
-  A native macOS launcher built for productivity. Fast, lightweight, and open source.
+  A personal fork of Tinycast with faster launcher animations and a one-command local install.
 </p>
+
+## Develop on this Mac
+
+Run `./Scripts/dcast-live.sh` after an edit to build, sign, and relaunch Dcast in `/Applications`.
+Run `./Scripts/dcast-live.sh --push` from clean `main` to install and push your commits to the fork.
+See [Dcast development](docs/development.md#dcast) for signing, build-only, and upstream updates.
 
 <p align="center">
   <a href="https://tinycast.dev"><strong>Website</strong></a> ·
@@ -38,7 +44,7 @@ For anything private, feel free to email [hello@tinycast.dev](mailto:hello@tinyc
 
 ## Install
 
-On an Apple silicon Mac with macOS 26 or newer:
+These packages install the upstream Tinycast release on Apple silicon Macs with macOS 26 or newer.
 
 ```sh
 brew install --cask tinycast

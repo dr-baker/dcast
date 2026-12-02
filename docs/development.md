@@ -1,7 +1,31 @@
 # Development
 
-The local loop: set up, build, run, regenerate. Shipping a build is [release.md](release.md);
-verifying a change is [testing.md](testing.md).
+## Dcast
+
+From the Dcast checkout, run:
+
+| Command | Result |
+| --- | --- |
+| `./Scripts/dcast-live.sh` | Build working-tree changes, replace `/Applications/Dcast.app`, and relaunch. |
+| `./Scripts/dcast-live.sh --build-only` | Build and verify the signed app without installing it. |
+| `./Scripts/dcast-live.sh --push` | Install the build from clean `main`, then push those commits to `origin/main`. |
+
+The script reuses Xcode outputs in `build/DcastDerivedData` and restores the previous app if the new
+build fails to launch. It selects the only Developer ID Application identity in the local Keychain.
+Set `DCAST_SIGN_IDENTITY` to a certificate name or hash if you have more than one. Keep signing with
+the same team to retain macOS permissions across rebuilds.
+
+Dcast uses bundle ID `io.github.dr-baker.dcast` and URL scheme `dcast`. Settings, login registration,
+and local data are tied to that bundle ID. Dcast builds have no automatic update feed.
+
+`origin` is the [Dcast fork](https://github.com/dr-baker/dcast). `upstream` is
+[Tinycast](https://github.com/abue-ammar/tinycast). To bring in upstream changes, run
+`git fetch upstream`, review `git log --oneline HEAD..upstream/main`, then merge with
+`git merge --no-ff upstream/main` and test with the same install command.
+
+## Upstream Tinycast development
+
+See [release.md](release.md) for upstream packaging and [testing.md](testing.md) for verification.
 
 ## Requirements
 

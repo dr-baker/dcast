@@ -17,6 +17,7 @@ settings:
     # A stable self-signed identity keeps the Accessibility grant across rebuilds. docs/signing.md
     CODE_SIGN_IDENTITY: "Tinycast Self-Signed"
     SWIFT_STRICT_CONCURRENCY: complete
+    TINYCAST_PRODUCT_NAME: Tinycast
     TINYCAST_BUNDLE_IDENTIFIER: com.abueammar.tinycast
     TINYCAST_URL_SCHEME: tinycast
     # iCloud needs a profile, so only a build that names one swaps in TinycastCloud.entitlements.
@@ -24,6 +25,7 @@ settings:
     TINYCAST_PROVISIONING_PROFILE: ""
   configs:
     Debug:
+      TINYCAST_PRODUCT_NAME: Tinycast Dev
       TINYCAST_BUNDLE_IDENTIFIER: com.abueammar.tinycast.dev
       TINYCAST_CLOUDKIT_ENVIRONMENT: Development
       TINYCAST_APS_ENVIRONMENT: development
@@ -92,6 +94,7 @@ targets:
           subpath: Contents/Helpers
     settings:
       base:
+        PRODUCT_NAME: "$(TINYCAST_PRODUCT_NAME)"
         PRODUCT_BUNDLE_IDENTIFIER: "$(TINYCAST_BUNDLE_IDENTIFIER)"
         INFOPLIST_FILE: Tinycast/Info.plist
         CODE_SIGN_ENTITLEMENTS: "$(TINYCAST_ENTITLEMENTS)"
@@ -103,11 +106,6 @@ targets:
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
           - "@executable_path/../Frameworks"
-      configs:
-        # Debug is its own channel, so a local build never corrupts the installed app's state.
-        Debug:
-          PRODUCT_NAME: Tinycast Dev
-
   ClipboardTextHelper:
     type: tool
     platform: macOS
