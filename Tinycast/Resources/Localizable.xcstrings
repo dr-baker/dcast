@@ -48424,6 +48424,58 @@
         }
       }
     },
+    "Dcast has priority over macOS Text Replacements for this keyword." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei diesem Schlüsselwort hat Dcast Vorrang vor den Textersetzungen von macOS."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para esta palabra clave, Dcast tiene prioridad sobre las sustituciones de texto de macOS."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour ce mot-clé, Dcast est prioritaire sur les remplacements de texte de macOS."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このキーワードでは、macOSのテキスト置換よりDcastが優先されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 키워드에는 macOS 텍스트 대치보다 Dcast가 우선합니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para esta palavra-chave, o Dcast tem prioridade sobre as substituições de texto do macOS."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для этого ключевого слова Dcast имеет приоритет над заменами текста macOS."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对于此关键词，Dcast 优先于 macOS 文本替换。"
+          }
+        }
+      }
+    },
     "Decimal" : {
       "comment" : "Number base",
       "localizations" : {
@@ -125785,6 +125837,110 @@
         }
       }
     },
+    "The Dcast snippet “%@” has priority for this keyword." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Dcast-Snippet „%@“ hat bei diesem Schlüsselwort Vorrang."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El fragmento «%@» de Dcast tiene prioridad para esta palabra clave."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’extrait Dcast « %@ » est prioritaire pour ce mot-clé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このキーワードでは、Dcastのスニペット「%@」が優先されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 키워드에는 Dcast 스니펫 ‘%@’이 우선합니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O trecho «%@» do Dcast tem prioridade para esta palavra-chave."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для этого ключевого слова приоритет имеет сниппет Dcast «%@»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对于此关键词，Dcast 片段“%@”具有优先权。"
+          }
+        }
+      }
+    },
+    "The Dcast snippet “%@” uses this keyword too. The first file by path has priority after saving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Dcast-Snippet „%@“ verwendet dieses Schlüsselwort ebenfalls. Nach dem Speichern hat die Datei mit dem alphabetisch ersten Pfad Vorrang."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El fragmento «%@» de Dcast también usa esta palabra clave. Al guardar, tendrá prioridad el primer archivo por orden de ruta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’extrait Dcast « %@ » utilise aussi ce mot-clé. Après l’enregistrement, le premier fichier dans l’ordre des chemins sera prioritaire."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dcastのスニペット「%@」もこのキーワードを使っています。保存後は、ファイルパス順で最初のスニペットが優先されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dcast 스니펫 ‘%@’에도 이 키워드가 사용됩니다. 저장하면 파일 경로 순서상 첫 번째 스니펫이 우선합니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O trecho «%@» do Dcast também usa esta palavra-chave. Depois de guardar, tem prioridade o primeiro ficheiro por ordem de caminho."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сниппет Dcast «%@» тоже использует это ключевое слово. После сохранения приоритет получит первый файл при сортировке по пути."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dcast 片段“%@”也使用此关键词。保存后，按文件路径排序的第一个片段优先。"
+          }
+        }
+      }
+    },
     "The Hyper Key can't work while Secure Input is on" : {
       "localizations" : {
         "de" : {
@@ -134001,6 +134157,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此快捷键也被 %@ 使用。请录制另一个快捷键。"
+          }
+        }
+      }
+    },
+    "This snippet has priority over other Dcast snippets with this keyword." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Snippet hat Vorrang vor anderen Dcast-Snippets mit demselben Schlüsselwort."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este fragmento tiene prioridad sobre otros fragmentos de Dcast con la misma palabra clave."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet extrait est prioritaire sur les autres extraits Dcast qui utilisent ce mot-clé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このキーワードでは、ほかのDcastスニペットよりこのスニペットが優先されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 스니펫은 같은 키워드를 사용하는 다른 Dcast 스니펫보다 우선합니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este trecho tem prioridade sobre outros trechos do Dcast com a mesma palavra-chave."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот сниппет имеет приоритет над другими сниппетами Dcast с тем же ключевым словом."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对于此关键词，此片段优先于其他 Dcast 片段。"
           }
         }
       }
@@ -149179,6 +149387,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "布局“%@”"
+          }
+        }
+      }
+    },
+    "macOS Text Replacements has priority for this keyword." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei diesem Schlüsselwort haben die Textersetzungen von macOS Vorrang."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las sustituciones de texto de macOS tienen prioridad para esta palabra clave."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les remplacements de texte de macOS sont prioritaires pour ce mot-clé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このキーワードでは、macOSのテキスト置換が優先されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 키워드에는 macOS 텍스트 대치가 우선합니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As substituições de texto do macOS têm prioridade para esta palavra-chave."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для этого ключевого слова приоритет имеют замены текста macOS."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对于此关键词，macOS 文本替换具有优先权。"
           }
         }
       }

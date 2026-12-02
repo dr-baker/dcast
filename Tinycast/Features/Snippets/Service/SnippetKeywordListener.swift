@@ -138,7 +138,7 @@ final class SnippetKeywordListener: HealthCheckable {
     private let tapController: any SnippetKeywordTapControlling
     private let accessibilityTrusted: () -> Bool
     private let secureEventInputEnabled: () -> Bool
-    private let hasSystemReplacement: (String) -> Bool
+    let hasSystemReplacement: (String) -> Bool
     private let now: () -> Date
     private let syntheticEventTag: Int64
     private let logsTapFailures: Bool

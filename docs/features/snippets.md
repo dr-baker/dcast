@@ -222,6 +222,8 @@ part of a word. Tab and Return expand in text fields that expose the resulting t
 By default a keyword also used by macOS Text Replacements is left to macOS. **Override macOS text
 replacements** lets immediate mode expand those keywords. The mode and matching options travel in
 settings backups and the settings file.
+The snippet editor reports keyword conflicts with macOS and with other enabled Dcast snippets.
+Duplicate Dcast keywords go to the first snippet file by path.
 
 A match is delivered on a later main-actor turn, never inside the tap callback, so the triggering
 keystroke reaches the target before the argument dialog can take focus. The target is still

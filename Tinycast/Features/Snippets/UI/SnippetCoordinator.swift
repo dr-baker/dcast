@@ -181,6 +181,36 @@ final class SnippetCoordinator {
         editor.isSaving = true
     }
 
+    func keywordConflictNotices(for editor: SnippetEditorSession) -> [String] {
+        guard editor.isEnabled else { return [] }
+        let keyword = SnippetKeywordPolicy.Keyword(
+            snippetID: editor.record?.id ?? "", value: editor.keyword)
+        guard !keyword.value.isEmpty,
+            keyword.value.count <= SnippetKeywordPolicy.maximumBufferLength
+        else { return [] }
+
+        var notices: [String] = []
+        if listener.hasSystemReplacement(keyword.value) {
+            notices.append(
+                keywordOptions.defersToSystemReplacements
+                    ? String(localized: "macOS Text Replacements has priority for this keyword.")
+                    : String(localized: "Dcast has priority over macOS Text Replacements for this keyword."))
+        }
+        if let conflict = SnippetKeywordPolicy.firstKeywordConflict(for: keyword, in: store.snippets) {
+            if let record = editor.record {
+                notices.append(record.id < conflict.id
+                    ? String(localized: "This snippet has priority over other Dcast snippets with this keyword.")
+                    : String(localized: "The Dcast snippet “\(conflict.snippet.name)” has priority for this keyword."))
+            } else {
+                notices.append(String(localized: """
+                    The Dcast snippet “\(conflict.snippet.name)” uses this keyword too. \
+                    The first file by path has priority after saving.
+                    """))
+            }
+        }
+        return notices
+    }
+
     func saveSnippet(_ editor: SnippetEditorSession) async {
         guard settings.snippetsEnabled, !Task.isCancelled, self.editor === editor else { return }
         let snippet = editor.snippet
@@ -262,16 +292,20 @@ final class SnippetCoordinator {
     /// How far back `{clipboard offset=N}` reaches; deeper isn't a snippet idiom.
     private static let clipboardHistoryDepth = 20
 
+    private var keywordOptions: SnippetKeywordPolicy.Options {
+        .init(
+            mode: settings.snippetExpansionMode,
+            expandsWithinWords: settings.snippetsExpandWithinWords,
+            overridesSystemReplacements: settings.snippetsOverrideSystemReplacements)
+    }
+
     func applySnippetKeywordExpansion() {
         guard settings.canExpandSnippetKeywords else {
             listener.stop()
             injector.cancelAutomaticExpansion()
             return
         }
-        listener.configure(.init(
-            mode: settings.snippetExpansionMode,
-            expandsWithinWords: settings.snippetsExpandWithinWords,
-            overridesSystemReplacements: settings.snippetsOverrideSystemReplacements))
+        listener.configure(keywordOptions)
         // `beginAutomaticExpansion` is the gate, so this callback doesn't re-check anything.
         listener.start(
             onUserActivity: { [weak self] in self?.injector.cancelAutomaticExpansion() },

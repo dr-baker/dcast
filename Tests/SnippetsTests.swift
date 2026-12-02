@@ -1760,6 +1760,21 @@ struct SnippetsTests {
         check(
             "duplicate keywords resolve by stable snippet identity",
             duplicate?.snippetID == "/tmp/a-duplicate.md")
+        let conflictRecords = [
+            record("/tmp/z-duplicate.md", Snippet(name: "Later", text: "", keyword: "!dup")),
+            record("/tmp/0-disabled.md", Snippet(name: "Disabled", text: "", keyword: "!dup", isEnabled: false)),
+            record("/tmp/0-case.md", Snippet(name: "Other case", text: "", keyword: "!Dup")),
+            record("/tmp/a-duplicate.md", Snippet(name: "First", text: "", keyword: " !dup "))
+        ]
+        check(
+            "the editor finds the same enabled, case-sensitive first duplicate as the matcher",
+            SnippetKeywordPolicy.firstKeywordConflict(
+                for: .init(snippetID: "", value: "!dup"), in: conflictRecords)?.id == duplicate?.snippetID)
+        check(
+            "the editor excludes the snippet being edited",
+            SnippetKeywordPolicy.firstKeywordConflict(
+                for: .init(snippetID: "/tmp/a-duplicate.md", value: "!dup"),
+                in: conflictRecords)?.id == "/tmp/z-duplicate.md")
         let trimmed = policy.process(.text("!trim"), at: base.addingTimeInterval(1.5))
         check(
             "keyword matching trims surrounding whitespace and deletes only the trigger",

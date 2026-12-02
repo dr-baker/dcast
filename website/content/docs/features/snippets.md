@@ -178,6 +178,7 @@ Give a snippet a keyword, and typing that keyword in any app replaces it with th
 - Use **After delimiter, keep it** or **After delimiter, discard it** to wait for a space or
   punctuation. If a keyword is also a macOS text replacement, Tinycast normally leaves it to macOS.
   The **Override macOS text replacements** switch is available in immediate mode.
+- The snippet editor shows conflicts with macOS Text Replacements and other enabled snippets.
 - **Expand keywords automatically** can be turned off while manual insertion remains available.
 - Keywords can be up to 256 characters. The typing buffer resets when you switch apps, when Secure Event
   Input turns on, when you press arrow keys or shortcuts with modifiers, and after **15 seconds**

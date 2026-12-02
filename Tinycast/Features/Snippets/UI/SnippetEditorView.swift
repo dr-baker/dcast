@@ -122,7 +122,8 @@ struct SnippetEditorView: View {
             field(
                 String(localized: "Keyword"), placeholder: String(localized: "Optional, for example !notes"),
                 label: String(localized: "Snippet keyword"), text: $editor.keyword,
-                focus: .keyword, hint: String(localized: "Optional. Type this to expand the snippet.")
+                focus: .keyword, hint: String(localized: "Optional. Type this to expand the snippet."),
+                notices: coordinator.keywordConflictNotices(for: editor)
             )
             option(
                 String(localized: "Enabled"),
@@ -153,7 +154,7 @@ struct SnippetEditorView: View {
 
     private func field(
         _ title: String, placeholder: String, label: String, text: Binding<String>,
-        focus: SnippetEditorSession.Field, hint: String
+        focus: SnippetEditorSession.Field, hint: String, notices: [String] = []
     ) -> some View {
         VStack(alignment: .leading, spacing: metrics.spacing.md) {
             fieldTitle(title)
@@ -164,6 +165,12 @@ struct SnippetEditorView: View {
             .frame(height: metrics.size.dialogButtonHeight)
             .formFieldChrome(focused: focusedField == focus)
             .accessibilityHint(hint)
+            ForEach(notices, id: \.self) { notice in
+                Text(notice)
+                    .font(metrics.typography.rowTrailing)
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

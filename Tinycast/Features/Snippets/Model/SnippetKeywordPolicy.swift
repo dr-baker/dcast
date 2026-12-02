@@ -109,6 +109,19 @@ struct SnippetKeywordPolicy: Sendable {
     static let timeout: TimeInterval = 15
     static let maximumBufferLength = 256
 
+    static func firstKeywordConflict(
+        for keyword: Keyword,
+        in records: [StoredSnippet]
+    ) -> StoredSnippet? {
+        guard !keyword.value.isEmpty, keyword.value.count <= maximumBufferLength else { return nil }
+        return records.filter { record in
+            record.id != keyword.snippetID && record.snippet.isEnabled
+                && record.snippet.keyword.map {
+                    Keyword(snippetID: record.id, value: $0).value == keyword.value
+                } == true
+        }.min { $0.id < $1.id }
+    }
+
     private(set) var keywords: [Keyword] = []
     private(set) var buffer = ""
     private(set) var options: Options
