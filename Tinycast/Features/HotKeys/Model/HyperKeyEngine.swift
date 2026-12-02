@@ -20,12 +20,17 @@ struct HyperKeyEngine: Sendable {
     }
 
     var route: HyperKeyRoute?
-    var includesShift = true
+    var includesShift: Bool
     private(set) var isActive = false
     private var downAt: TimeInterval?
     private var used = false
     private var forwarded: ForwardedQuickPress?
     private(set) var quickPressGeneration: UInt64 = 0
+
+    init(route: HyperKeyRoute? = nil, includesShift: Bool = true) {
+        self.route = route
+        self.includesShift = includesShift
+    }
 
     mutating func setForwarding(_ enabled: Bool) {
         guard enabled != (forwarded != nil) else { return }

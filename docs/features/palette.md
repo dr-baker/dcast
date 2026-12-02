@@ -52,6 +52,9 @@ The command palette is a borderless floating `NSPanel` hosting SwiftUI; see
 Everything resolved "once per summon" is resolved there deliberately, not per render. `AppCore` holds
 only the closure wiring; the behaviour is `PaletteCoordinator`'s.
 
+The panel takes keyboard focus as soon as it orders front. It fades in over 90 ms and closes
+immediately, so the compact bar can reset as soon as the window is hidden.
+
 Opening the app summons the launcher too: a Dock click or a second open through `handleReopen`, and a
 cold launch from Finder, Spotlight or a relaunch through `start(launchedByUser:)`. A login-item or URL
 launch shows nothing, and the very first launch shows onboarding instead.

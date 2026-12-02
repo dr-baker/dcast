@@ -349,27 +349,30 @@ enum Theme {
         static let glide = Animation.timingCurve(0.2, 0, 0, 1, duration: Theme.Duration.roomGlide)
     }
 
+    enum PaletteMotion {
+        static let speed: Double = 2
+        static let enter = Theme.Duration.enter / speed
+    }
+
     enum CompactBarMotion {
         /// Under the 10pt gap, so resting buttons stand apart and only moving ones fuse.
         static let blend: CGFloat = 8
         /// Parked inside the capsule's end this small, so each button pinches out of it.
         static let parkedScale: CGFloat = 0.36
         /// One button after another, beaded off the capsule.
-        static let stagger: TimeInterval = 0.055
+        static let stagger: TimeInterval = 0.055 / PaletteMotion.speed
         /// A summon lands first; the buttons extrude once the window has arrived.
-        static let revealDelay: TimeInterval = 0.12
+        static let revealDelay: TimeInterval = 0.12 / PaletteMotion.speed
         /// The glyph surfaces once its glass has formed, and blurs in rather than popping.
-        static let glyphDelay: TimeInterval = 0.24
-        static let glyphFade: TimeInterval = 0.16
+        static let glyphDelay: TimeInterval = 0.24 / PaletteMotion.speed
+        static let glyphFade: TimeInterval = 0.16 / PaletteMotion.speed
         static let glyphBlur: CGFloat = 4
         /// Both springs rest within this, so the window's shadow is recut from the settled shapes.
-        static let settle: TimeInterval = 0.9
-        /// Past the window's own close animation, so parking the buttons is never seen.
-        static let parkAfterHide: TimeInterval = 0.3
+        static let settle: TimeInterval = 0.9 / PaletteMotion.speed
         /// The capsule undershoots as it shortens, then settles.
-        static let capsule = Animation.spring(response: 0.44, dampingFraction: 0.62)
+        static let capsule = Animation.spring(response: 0.44 / PaletteMotion.speed, dampingFraction: 0.62)
         /// The buttons barely overshoot: the last rests on the window's edge, which would clip it.
-        static let button = Animation.spring(response: 0.44, dampingFraction: 0.86)
+        static let button = Animation.spring(response: 0.44 / PaletteMotion.speed, dampingFraction: 0.86)
     }
 
     enum MenuMotion {

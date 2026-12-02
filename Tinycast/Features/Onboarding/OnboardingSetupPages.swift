@@ -135,7 +135,7 @@ enum OnboardingSetupPages {
             .buttonStyle(.plain)
             .accessibilityRepresentation {
                 DisclosureGroup(
-                    "Items to import", isExpanded: Binding(get: { showsItems }, set: setItemsExpanded)
+                    "Items to import", isExpanded: Binding(get: { showsItems }, set: { setItemsExpanded($0) })
                 ) {
                     EmptyView()
                 }

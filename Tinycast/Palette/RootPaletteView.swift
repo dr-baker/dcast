@@ -417,7 +417,7 @@ struct RootPaletteView: View {
     /// Split from `body` for the same reason `keyHandlers` is: one chain cannot carry them all.
     @ViewBuilder
     private func stateObservers(_ content: some View) -> some View {
-        emojiObservers(content)
+        let screenObservers = emojiObservers(content)
             // Every show bumps focusToken so the search field refocuses.
             .onChange(of: vm.focusToken) {
                 resetCompactSelection()
@@ -491,6 +491,8 @@ struct RootPaletteView: View {
                     Task { await extensions.stop() }
                 }
             }
+
+        screenObservers
             // `prepare` may change nothing else, so this still lands the list as freshly opened.
             .onChange(of: vm.resetToken) {
                 if menuOpen { closeMenus() }
@@ -502,7 +504,9 @@ struct RootPaletteView: View {
                 if menuOpen { closeMenus() }
                 searchFocused = true
                 // Next turn, past the refocus that selects all, so typing extends the answer.
-                Task { @MainActor in (hostWindow as? PalettePanel)?.moveFieldEditorCaretToEnd() }
+                Task<Void, Never> { @MainActor in
+                    (hostWindow as? PalettePanel)?.moveFieldEditorCaretToEnd()
+                }
             }
             .onChange(of: vm.favoriteSlotToken) {
                 if let index = vm.favoriteSlotIndex { performShortcut(.favoriteSlot(index)) }
