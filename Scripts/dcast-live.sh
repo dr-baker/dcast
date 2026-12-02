@@ -64,7 +64,7 @@ if [[ -e "$installed" ]]; then
         || fail "An unrelated bundle already exists at $installed."
     requirement=$(/usr/bin/codesign -d -r- "$installed" 2>&1 | sed -n 's/^designated => //p')
     [[ -n "$requirement" ]] || fail "Could not read the installed Dcast signing requirement."
-    /usr/bin/codesign --verify -R "$requirement" "$product"
+    /usr/bin/codesign --verify -R "=$requirement" "$product"
 fi
 
 stage=$(mktemp -d /Applications/.dcast-install.XXXXXX)
