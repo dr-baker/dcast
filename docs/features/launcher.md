@@ -463,7 +463,9 @@ click, a result, a favorite by ⌘-digit, the ⌘K Open row. A global shortcut
 is not a visit, and neither is a fallback or a query-driven row. A category listing records the visit
 and not the word. `rank` reads the store once per pass through `snapshot()` (one clock read, not one
 per candidate), and the memos key on the ranking, alias, visibility, favorites and shortcut revisions
-and the sensitivity, so a launch or a reset invalidates them.
+and the sensitivity, so a launch or a reset invalidates them. The empty list keeps its own memo so
+opening the launcher after a search can reuse its suggestions and ordering. Its minute key lets
+recent installations and learned visits age out.
 
 Learned data stays on device in `launcher-ranking.json`; a result that has learned ranking offers a
 per-item reset in its Actions menu, and users can clear all learned ranking in General Settings.
