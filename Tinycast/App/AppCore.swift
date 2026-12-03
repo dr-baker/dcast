@@ -449,6 +449,8 @@ final class AppCore {
                 onboardingCoordinator.showOnboarding()
             } else if launchedByUser {
                 paletteCoordinator.showPalette(mode: .launcher)
+            } else {
+                DispatchQueue.main.async { [weak self] in self?.windowController.prepareForFirstSummon() }
             }
             reportInstall(updateChecker.takeInstallReport())
         }

@@ -20,6 +20,7 @@ final class PalettePanel: NSPanel {
     var onHeaderFieldBoundaryArrow: ((HeaderFieldBoundary) -> Bool)?
     var onDismissMenu: (() -> Void)?
     private var dismissingMouseButton: Int?
+    private var compactRevealGeneration = 0
     /// Arms hover from `sendEvent`, the one place both event streams pass through.
     weak var paletteState: PaletteState? {
         didSet {
@@ -32,6 +33,12 @@ final class PalettePanel: NSPanel {
 
     /// SwiftUI's text fields all edit through the window's one shared field editor.
     private var fieldEditor: NSTextView? { firstResponder as? NSTextView }
+
+    var searchFieldHasFocus: Bool {
+        guard let editor = fieldEditor, editor.isFieldEditor else { return false }
+        let frame = editor.convert(editor.bounds, to: nil)
+        return !frame.isEmpty && searchFieldRect.contains(CGPoint(x: frame.midX, y: frame.midY))
+    }
 
     func selectAllFieldEditorText() {
         fieldEditor?.selectAll(nil)
@@ -284,12 +291,51 @@ final class PalettePanel: NSPanel {
         contentView = hosting
     }
 
-    func show() {
-        if !isVisible, Motion.isEnabled, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            fadeIn(duration: Theme.PaletteMotion.enter) { orderAndFocus() }
-        } else {
-            orderAndFocus()
+    func showPrepared() {
+        show {
+            orderFrontRegardless()
+            CATransaction.flush()
+            makeKey()
         }
+    }
+
+    func show() {
+        show { orderAndFocus() }
+    }
+
+    private func show(order: () -> Void) {
+        if isVisible {
+            if alphaValue < 1 { cancelFade() }
+            orderAndFocus()
+        } else if Motion.isEnabled, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            fadeIn(duration: Theme.PaletteMotion.enter, order: order)
+        } else {
+            if alphaValue < 1 { cancelFade() }
+            order()
+        }
+    }
+
+    func scheduleCompactReveal() {
+        compactRevealGeneration += 1
+        let generation = compactRevealGeneration
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.compactRevealGeneration == generation,
+                self.isVisible, let state = self.paletteState,
+                state.compactReveal == .parked
+            else { return }
+            let animates = Motion.isEnabled
+                && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            state.compactReveal = animates ? .revealing : .settled
+        }
+    }
+
+    func cancelCompactReveal() {
+        compactRevealGeneration += 1
+    }
+
+    func commitInputFrame() {
+        displayIfNeeded()
+        CATransaction.flush()
     }
 
     private func orderAndFocus() {
@@ -299,17 +345,23 @@ final class PalettePanel: NSPanel {
 
     /// Losing the keyboard is the last modifier news the panel gets; a re-show may skip `prepare`.
     override func resignKey() {
+        cancelCompactReveal()
+        if isVisible, paletteState?.compactReveal == .parked {
+            paletteState?.compactReveal = .settled
+        }
         super.resignKey()
         paletteState?.noteCommandHeld(false)
     }
 
     /// A child hidden with its parent skips its next open animation.
     override func orderOut(_ sender: Any?) {
+        cancelCompactReveal()
         for child in childWindows ?? [] {
             removeChildWindow(child)
             child.orderOut(nil)
         }
         super.orderOut(sender)
+        if alphaValue < 1 { cancelFade() }
     }
 
     override var canBecomeKey: Bool { true }

@@ -6,10 +6,15 @@ struct InterfaceMetrics: Equatable, Sendable {
 
     let scale: CGFloat
 
+    init(scale: CGFloat) {
+        self.scale = scale
+        typography = Typography(scale: scale)
+    }
+
     var spacing: Spacing { Spacing(scale: scale) }
     var radius: Radius { Radius(scale: scale) }
     var size: Size { Size(scale: scale) }
-    var typography: Typography { Typography(scale: scale) }
+    fileprivate(set) var typography: Typography
 
     /// For a tuned length a surface owns itself, where `Theme` states no token for it.
     func scaled(_ value: CGFloat) -> CGFloat { scaledPoints(value, scale) }
@@ -142,8 +147,17 @@ struct InterfaceMetrics: Equatable, Sendable {
     }
 
     /// `NSFont` is the only public source of a text style's size and face.
-    struct Typography: Sendable {
+    struct Typography: Equatable, Sendable {
         let scale: CGFloat
+        private var resolvedRowTitle: Font?
+        private var resolvedRowTrailing: Font?
+
+        fileprivate init(scale: CGFloat) { self.scale = scale }
+
+        fileprivate mutating func resolveRowFonts() {
+            resolvedRowTitle = rowTitle
+            resolvedRowTrailing = rowTrailing
+        }
 
         var searchFieldSize: CGFloat { scaledPoints(Theme.Typography.searchFieldSize, scale) }
         var searchField: Font {
@@ -163,8 +177,8 @@ struct InterfaceMetrics: Equatable, Sendable {
                 : .system(size: scaledPoints(Theme.Typography.headerIconSize, scale), weight: .medium)
         }
 
-        var rowTitle: Font { font(Theme.Typography.rowTitle, .body) }
-        var rowTrailing: Font { font(Theme.Typography.rowTrailing, .callout) }
+        var rowTitle: Font { resolvedRowTitle ?? font(Theme.Typography.rowTitle, .body) }
+        var rowTrailing: Font { resolvedRowTrailing ?? font(Theme.Typography.rowTrailing, .callout) }
         var sectionHeader: Font { font(Theme.Typography.sectionHeader, .subheadline, .medium) }
         var panelTitle: Font { font(Theme.Typography.panelTitle, .headline) }
         var calcResult: Font { font(Theme.Typography.calcResult, .title1) }
@@ -225,5 +239,15 @@ private func scaledPoints(_ value: CGFloat, _ scale: CGFloat) -> CGFloat {
 
 extension EnvironmentValues {
     /// `.standard` by default, so a shared `DesignSystem` view outside the palette never scales.
-    @Entry var metrics = InterfaceMetrics.standard
+    @Entry private var interfaceMetrics = InterfaceMetrics.standard
+
+    var metrics: InterfaceMetrics {
+        get { interfaceMetrics }
+        set {
+            var metrics = newValue
+            // All rows in this hierarchy reuse the fonts for its current interface size.
+            metrics.typography.resolveRowFonts()
+            interfaceMetrics = metrics
+        }
+    }
 }

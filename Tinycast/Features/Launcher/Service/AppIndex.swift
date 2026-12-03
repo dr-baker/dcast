@@ -372,6 +372,7 @@ final class AppIndex {
 
     /// Repeated renders for the same query reuse the ranking instead of re-matching every frame.
     @ObservationIgnored private var matchMemo = Memo<MatchKey, Results>()
+    @ObservationIgnored private var homeMemo = Memo<ResultsKey, Results>()
     @ObservationIgnored private var resultsMemo = Memo<ResultsKey, Results>()
     private var entriesRevision = 0
 
@@ -760,14 +761,16 @@ final class AppIndex {
             match: matchKey(q, limit: 200), visibilityRevision: visibility.revision,
             favoritesRevision: favorites.revision, hotKeysRevision: hotKeys.revision,
             showsSuggestions: showsSuggestions, minute: Int(usage.now.timeIntervalSince1970 / 60))
-        return resultsMemo.value(for: key) {
-            // Filtering stays downstream of `matches` so that memo is never keyed on hidden state.
-            let matched = searchResults(q)
-            let visible = matched.entries.filter(visibility.isVisible)
-            guard q.isEmpty else {
-                let matchCount = matched.entries.prefix(matched.matchCount).count(where: visibility.isVisible)
-                return Results(entries: visible, matchCount: matchCount)
+        if !q.isEmpty {
+            return resultsMemo.value(for: key) {
+                let matched = searchResults(q)
+                let ranked = matched.entries.prefix(matched.matchCount).filter(visibility.isVisible)
+                let listed = matched.entries.dropFirst(matched.matchCount).filter(visibility.isVisible)
+                return Results(entries: ranked + listed, matchCount: ranked.count)
             }
+        }
+        return homeMemo.value(for: key) {
+            let visible = searchEntries.filter(visibility.isVisible)
             let split = favorites.ordered(visible.filter(\.isPrimaryInstallation))
             let suggested =
                 showsSuggestions ? suggestions(from: split.rest, usage: usage, hotKeys: hotKeys) : []

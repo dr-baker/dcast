@@ -40,7 +40,7 @@ The command palette is a borderless floating `NSPanel` hosting SwiftUI; see
                                             · resolves PasteTarget once per summon
                                             · resolves the screen anchor once per summon
                                             · captures the input source to restore, once per summon
-                                            · positions, lays out off-screen, orders front
+                                            · positions the prepared panel and orders it front
                                                               ↓
                                                     RootPaletteView.body
                                             · focuses the search field
@@ -52,8 +52,14 @@ The command palette is a borderless floating `NSPanel` hosting SwiftUI; see
 Everything resolved "once per summon" is resolved there deliberately, not per render. `AppCore` holds
 only the closure wiring; the behaviour is `PaletteCoordinator`'s.
 
-The panel takes keyboard focus as soon as it orders front. It fades in over 90 ms and closes
-immediately, so the compact bar can reset as soon as the window is hidden.
+Every summon takes keyboard focus as soon as it orders front, fades in over 90 ms when animations
+are enabled, and closes immediately. On background launch and after hiding, Dcast prepares the
+hidden compact panel and retains its AppKit field editor so the next summon reuses both without
+waiting for layout. The compact bar opens with its shortcut buttons parked inside the glass capsule
+and starts the reveal on the next turn without blocking input: typing or pressing `↓` expands
+immediately and drops the compact reveal, while compact shortcut navigation and clicks work while
+the reveal completes. The compact launcher keeps the result list laid out below the window, outside
+the hit-testing and accessibility trees. Expanding the panel exposes the list and adds the footer.
 
 Opening the app summons the launcher too: a Dock click or a second open through `handleReopen`, and a
 cold launch from Finder, Spotlight or a relaunch through `start(launchedByUser:)`. A login-item or URL
@@ -63,7 +69,7 @@ launch shows nothing, and the very first launch shows onboarding instead.
 
 `PaletteState` (mode / query / selection / `focusToken`) is the bridge between the panel and the app.
 Preparing a screen resets state and bumps `focusToken` (a UUID). `PaletteWindowController.show()`
-also bumps it before presenting the panel, so a preserved screen re-focuses its search field too.
+requests focus unless the compact search field already owns the retained editor.
 Window activation does not request another search refocus after a shortcut's argument handoff.
 Closing a palette menu explicitly restores search focus after its panel returns key status.
 `prepare` is one of four motions over the screen; see [Navigation](#navigation).
@@ -81,6 +87,7 @@ re-summon counts as preserved, because a reset would stop the command and cancel
 Each `PaletteMode` maps to one type conforming to `PaletteScreen`, and the protocol is what keeps the
 selection invariant honest: a screen exposes `rows` as its single source of visible order, and the
 palette indexes into it. Adding a mode means adding a conformer, not a branch in `RootPaletteView`.
+During rendering, the header and footer use the same screen and selection as the list.
 A chord aimed at the selected row (⌃X, ⇧⌘F, ⌘Y and the rest) follows the same rule:
 `PaletteShortcut` recognises the key and carries its compact-bar and open-menu guards, and the screen
 answers through `perform(_:at:)`, so a new chord never adds a cast to the shell.
@@ -401,8 +408,10 @@ hand a pointer parked at the top of one display to its neighbour. `NSMouseInRect
 
 ## The placeholder is Tinycast's, not the field's
 
-The search field is a SwiftUI `TextField` with **no `prompt`**; `RootPaletteView` draws the
-placeholder itself as a leading-aligned background `Text`.
+`PaletteQueryField` draws the search placeholder as leading-aligned background text behind a SwiftUI
+`TextField`. On the first compact edit, it hides the placeholder and flushes the native editor’s
+drawing before publishing the query and expanding the panel. Both operations finish in the same
+input callback so subsequent keys see the current query and selection.
 
 AppKit gives an `NSTextField` a field editor one point taller than the field (measured: a 24pt editor
 in a 23pt field), and a `prompt` is rendered by whichever of the cell and the editor currently owns

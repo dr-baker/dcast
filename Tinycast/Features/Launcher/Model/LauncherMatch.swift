@@ -79,10 +79,24 @@ enum LauncherMatch {
         let t = target.units
         guard !q.isEmpty else { return nil }
         if q == t { return .exact }
+        if q.count == 1, !isSeparator(q[0]) {
+            return matchLetter(q[0], in: t, humps: target.humps)
+        }
         let letters = q.reduce(0) { isSeparator($1) ? $0 : $0 + 1 }
         guard letters <= t.count else { return nil }
         if letters > precheckThreshold, !isRoughSubsequence(q, of: t) { return nil }
         return align(q, t, humps: target.humps, letters: letters)
+    }
+
+    /// A one-letter query has no previous alignment row or gap penalty.
+    private static func matchLetter(_ unit: UInt16, in target: [UInt16], humps: [Int]) -> Outcome? {
+        if target.first == unit { return .scored(score: 4, skipped: 0) }
+        var insideWord = false
+        for index in target.indices where target[index] == unit {
+            if wordPoints(target, index, humps: humps) == 3 { return .scored(score: 3, skipped: 0) }
+            insideWord = true
+        }
+        return insideWord ? .scored(score: 2, skipped: 0) : nil
     }
 
     static func isSeparator(_ unit: UInt16) -> Bool {

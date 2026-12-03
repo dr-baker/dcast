@@ -39,17 +39,20 @@ struct CompactBarGeometry {
 struct CompactBar: View {
     let commands: [CommandID]
     let selection: CommandID?
+    let animationsEnabled: Bool
     let onRun: (CommandID) -> Void
     /// The window caches its shadow from the shapes it first drew, before the buttons beaded out.
     let onSettled: () -> Void
     @Environment(PaletteState.self) private var palette
     @Environment(\.metrics) private var metrics
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isRevealed = false
+
+    private var animates: Bool { animationsEnabled && !reduceMotion && !commands.isEmpty }
 
     var body: some View {
         let geometry = CompactBarGeometry(metrics: metrics, count: commands.count)
-        let revealed = isRevealed
+        let reveal = palette.compactReveal
+        let revealed = !animates || reveal != .parked
         Group {
             // Glass casting its own shadow would give the window's shadow that soft halo to trace.
             if Theme.glassCastsShadow {
@@ -66,7 +69,19 @@ struct CompactBar: View {
                 glyph(command, at: index, geometry: geometry, revealed: revealed)
             }
         }
-        .task(id: palette.isVisible) { await followVisibility() }
+        .transaction {
+            if !animates || reveal != .revealing { $0.disablesAnimations = true }
+        }
+        .task(id: reveal) {
+            guard Theme.glassCastsShadow, reveal != .parked else { return }
+            if animates, reveal == .revealing {
+                let duration = BarMotion.revealDelay
+                    + BarMotion.stagger * Double(commands.count) + BarMotion.settle
+                try? await Task.sleep(for: .seconds(duration))
+            }
+            guard !Task.isCancelled else { return }
+            onSettled()
+        }
     }
 
     /// Left unmasked where it can be: any mask also clips the rim glass draws past its shape.
@@ -178,18 +193,5 @@ struct CompactBar: View {
         guard !reduceMotion else { return nil }
         return .easeOut(duration: BarMotion.glyphFade)
             .delay(BarMotion.revealDelay + BarMotion.glyphDelay + BarMotion.stagger * Double(index))
-    }
-
-    private func followVisibility() async {
-        guard palette.isVisible else {
-            withTransaction(\.disablesAnimations, true) { isRevealed = false }
-            return
-        }
-        isRevealed = true
-        guard Theme.glassCastsShadow else { return }
-        let reveal = BarMotion.revealDelay + BarMotion.stagger * Double(commands.count) + BarMotion.settle
-        try? await Task.sleep(for: .seconds(reduceMotion ? 0 : Motion.duration(reveal)))
-        guard !Task.isCancelled else { return }
-        onSettled()
     }
 }

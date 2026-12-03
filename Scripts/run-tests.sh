@@ -297,16 +297,19 @@ run PalettePlacementTests  Tinycast/Platform/Appearance.swift \
                            Tinycast/Features/Settings/InterfaceSize.swift \
                            Tinycast/Palette/PalettePlacement.swift \
                            Tinycast/DesignSystem/IconTint.swift
-run PaletteMenuClickTests  Tinycast/Platform/Appearance.swift \
-                           Tinycast/DesignSystem/Theme.swift \
-                           Tinycast/Platform/Images/SystemIconTheme.swift \
-                           Tinycast/Platform/WindowLevel.swift \
-                           Tinycast/Platform/NotificationToken.swift \
-                           Tinycast/DesignSystem/Interaction/KeyboardFocus.swift \
-                           Tinycast/DesignSystem/Interaction/Motion.swift \
-                           Tinycast/DesignSystem/Interaction/PanelTransition.swift \
-                           Tinycast/Palette/PalettePanel.swift \
-                           Tinycast/DesignSystem/IconTint.swift
+palette_panel_sources=(
+    Tinycast/Platform/Appearance.swift
+    Tinycast/DesignSystem/Theme.swift
+    Tinycast/Platform/Images/SystemIconTheme.swift
+    Tinycast/Platform/WindowLevel.swift
+    Tinycast/Platform/NotificationToken.swift
+    Tinycast/DesignSystem/Interaction/KeyboardFocus.swift
+    Tinycast/DesignSystem/Interaction/Motion.swift
+    Tinycast/DesignSystem/Interaction/PanelTransition.swift
+    Tinycast/Palette/PalettePanel.swift
+    Tinycast/DesignSystem/IconTint.swift
+)
+run PaletteMenuClickTests "${palette_panel_sources[@]}"
 run FormInputTests         Tinycast/Platform/Appearance.swift \
                            Tinycast/DesignSystem/Theme.swift \
                            Tinycast/Platform/Images/SystemIconTheme.swift \
@@ -325,26 +328,33 @@ run PaletteEscapeTests     Tinycast/Palette/PaletteMode.swift \
                            Tinycast/Features/Quicklinks/Model/Quicklink.swift \
                            Tinycast/Features/Quicklinks/Model/QuicklinkDestination.swift \
                            Tinycast/Features/CustomCommands/Model/CustomCommand.swift
-run PaletteNavigationTests Tinycast/Palette/PaletteState.swift \
-                           Tinycast/Palette/PaletteMode.swift \
-                           Tinycast/Palette/HoverArming.swift \
-                           Tinycast/Features/Emoji/Model/EmojiCatalog.swift \
-                           Tinycast/Features/Clipboard/Model/ClipboardStore.swift \
-                           Tinycast/Platform/Images/ImageDerivative.swift \
-                           Tinycast/Features/Clipboard/Model/ClipboardFilter.swift \
-                           Tinycast/Features/Clipboard/Model/ClipboardFileKind.swift \
-                           Tinycast/Features/FileSearch/Model/FileSearchFilter.swift \
-                           Tinycast/Features/Clipboard/Model/ColorValue.swift \
-                           Tinycast/Features/Clipboard/Model/ColorFormat.swift \
-                           Tinycast/Features/Clipboard/Model/ColorSpaces.swift \
-                           Tinycast/Features/Quicklinks/Model/Quicklink.swift \
-                           Tinycast/Features/Quicklinks/Model/QuicklinkDestination.swift \
-                           Tinycast/Features/CustomCommands/Model/CustomCommand.swift
+palette_state_sources=(
+    Tinycast/Palette/PaletteState.swift
+    Tinycast/Palette/PaletteMode.swift
+    Tinycast/Palette/HoverArming.swift
+    Tinycast/Features/Emoji/Model/EmojiCatalog.swift
+    Tinycast/Features/Clipboard/Model/ClipboardStore.swift
+    Tinycast/Platform/Images/ImageDerivative.swift
+    Tinycast/Features/Clipboard/Model/ClipboardFilter.swift
+    Tinycast/Features/Clipboard/Model/ClipboardFileKind.swift
+    Tinycast/Features/FileSearch/Model/FileSearchFilter.swift
+    Tinycast/Features/Clipboard/Model/ColorValue.swift
+    Tinycast/Features/Clipboard/Model/ColorFormat.swift
+    Tinycast/Features/Clipboard/Model/ColorSpaces.swift
+    Tinycast/Features/Quicklinks/Model/Quicklink.swift
+    Tinycast/Features/Quicklinks/Model/QuicklinkDestination.swift
+    Tinycast/Features/CustomCommands/Model/CustomCommand.swift
+)
+run PaletteNavigationTests "${palette_state_sources[@]}"
 run PaletteFilterTests     Tinycast/Palette/PaletteMode.swift \
                            Tinycast/Palette/PaletteFilterAction.swift \
                            Tinycast/Features/Quicklinks/Model/Quicklink.swift \
                            Tinycast/Features/Quicklinks/Model/QuicklinkDestination.swift \
                            Tinycast/Features/CustomCommands/Model/CustomCommand.swift
+run -O PaletteOffscreenInputTests "${palette_state_sources[@]}" "${palette_panel_sources[@]}" \
+                                  Tinycast/Platform/ASCIIKeyboardLayout.swift \
+                                  Tinycast/DesignSystem/InterfaceMetrics.swift \
+                                  Tinycast/Palette/PaletteQueryField.swift
 run ActionMenuSearchTests  Tinycast/Palette/ActionMenuSearchQuery.swift \
                             Tinycast/Features/Launcher/Model/SearchRelevance.swift
 run PaletteShortcutTests   Tinycast/Palette/PaletteShortcut.swift

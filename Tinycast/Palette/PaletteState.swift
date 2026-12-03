@@ -27,7 +27,9 @@ final class PaletteState {
     var emojiGridColumnsOverride: EmojiGridColumns?
     /// Ordering out leaves the SwiftUI tree mounted, so a media preview needs this to stop playing.
     private(set) var isVisible = false
-    /// Changes every time the palette is shown so the search field can re-focus.
+    enum CompactReveal { case parked, revealing, settled }
+    var compactReveal: CompactReveal = .parked
+    /// Requests search focus after navigation or when another field owns the editor.
     var focusToken = UUID()
     /// Bumped when a screen opens fresh, so its list lands again even when nothing else changed.
     var resetToken = UUID()
@@ -84,6 +86,10 @@ final class PaletteState {
         isVisible = visible
     }
 
+    static func isBlankQuery(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var canGoBack: Bool { !backStack.isEmpty }
 
     func prepare(mode: PaletteMode) {
@@ -121,10 +127,15 @@ final class PaletteState {
         self.mode = mode
     }
 
-    /// The search field is one line, so pasted line breaks become spaces; true when it rewrote.
+    static func singleLineQuery(_ text: String) -> String {
+        guard text.contains(where: \.isNewline) else { return text }
+        return text.split(whereSeparator: \.isNewline).joined(separator: " ")
+    }
+
     func collapseQueryLineBreaks() -> Bool {
-        guard query.contains(where: \.isNewline) else { return false }
-        query = query.split(whereSeparator: \.isNewline).joined(separator: " ")
+        let normalized = Self.singleLineQuery(query)
+        guard normalized != query else { return false }
+        query = normalized
         return true
     }
 

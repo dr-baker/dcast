@@ -240,6 +240,8 @@ struct PaletteNavigationTests {
             chatted.pop() && chatted.mode == .launcher,
             "and a second step back reaches the launcher the ring started on")
 
+        expect(PaletteState.isBlankQuery(" \t\r\n\u{2028}"), "whitespace-only paste keeps the launcher compact")
+        expect(!PaletteState.isBlankQuery("\n字\r"), "pasted text with line breaks expands the launcher")
         let pasted = searchingLauncher()
         pasted.query = "\nfirst pasted row,\r\nsecond pasted row\u{2028}third\n"
         expect(

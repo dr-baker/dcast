@@ -4,6 +4,8 @@ import SwiftUI
 
 @MainActor
 final class PaletteState {
+    enum CompactReveal { case parked, revealing, settled }
+    var compactReveal: CompactReveal = .parked
     var menuOpen = false { didSet { onMenuOpenChanged?(menuOpen) } }
     var onMenuOpenChanged: ((Bool) -> Void)?
     var isComposing = false
@@ -88,6 +90,34 @@ struct PaletteMenuClickTests {
             }
             panel.sendEvent(event)
         }
+
+        panel.scheduleCompactReveal()
+        var handledWhileParked = false
+        panel.onEscape = {
+            handledWhileParked = state.compactReveal == .parked
+            return true
+        }
+        let escape = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+            context: nil, characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false,
+            keyCode: UInt16(kVK_Escape))!
+        panel.sendEvent(escape)
+        check(handledWhileParked, "first key runs immediately while the compact reveal is pending")
+        check(state.compactReveal == .parked, "non-expanding input leaves the compact reveal pending")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        let expectedReveal: PaletteState.CompactReveal =
+            Motion.isEnabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            ? .revealing : .settled
+        check(
+            state.compactReveal == expectedReveal,
+            "pending compact reveal starts without an idle pause")
+        state.compactReveal = .parked
+        panel.scheduleCompactReveal()
+        panel.cancelCompactReveal()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        check(state.compactReveal == .parked, "canceling on expansion stops a pending reveal")
+        panel.onEscape = nil
 
         var dismissals = 0
         func openMenu() {

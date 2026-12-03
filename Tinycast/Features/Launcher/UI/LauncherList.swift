@@ -163,58 +163,9 @@ struct LauncherList: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             ForEach(rows) { row in
-                                switch row {
-                                case .header(let title):
-                                    SectionHeader(title: title, isFirst: row.id == rows.first?.id)
-                                case .fallbackHeader(let title):
-                                    SectionHeader(
-                                        title: title, isFirst: row.id == rows.first?.id,
-                                        configure: fallbacks?.onConfigure,
-                                        configureHelp: String(localized: "Configure Fallbacks…"))
-                                case .card(let card):
-                                    LeadCardView(card: card, selected: cardSelected)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture(perform: onActivateCard)
-                                        .onRightClick(perform: onCardActions)
-                                        .padding(.bottom, metrics.spacing.xs)
-                                        .selectionFrame(cardSelected)
-                                case .app(let app):
-                                    AppRow(
-                                        app: app,
-                                        selected: app.id == selectedRowID,
-                                        running: runningApps.isRunning(app),
-                                        slot: nil
-                                    )
-                                    .contentShape(Rectangle())
-                                    .onRowTap(drag: drag(for: app)) { onActivate(app) }
-                                    .onRightClick { onActions(app) }
-                                    .selectionFrame(app.id == selectedRowID)
-                                case .favorite(let favorite, let index):
-                                    favoriteRow(favorite, index: index)
-                                        .contentShape(Rectangle())
-                                        .onRowTap(drag: drag(for: favorite)) { onActivateFavorite(index) }
-                                        .onRightClick { onFavoriteActions(index) }
-                                        .selectionFrame(favorite.id == selectedRowID)
-                                case .file(let result, let index):
-                                    FileSearchRow(
-                                        result: result, selected: row.id == selectedRowID,
-                                        showsLocation: true
-                                    )
-                                    .contentShape(Rectangle())
-                                    .onRowTap(drag: result.rowDrag(dropped: onDropped)) {
-                                        files?.onActivate(index)
-                                    }
-                                    .onRightClick { files?.onActions(index) }
-                                    .selectionFrame(row.id == selectedRowID)
-                                case .fallback(let app, let index):
-                                    AppRow(
-                                        app: app, selected: row.id == selectedRowID, running: false,
-                                        slot: nil
-                                    )
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { fallbacks?.onActivate(index) }
-                                    .onRightClick { fallbacks?.onActions(index) }
-                                    .selectionFrame(row.id == selectedRowID)
+                                // One child per element keeps branch discovery lazy.
+                                VStack(spacing: 0) {
+                                    rowContent(row, isFirst: row.id == rows.first?.id)
                                 }
                             }
                         }
@@ -231,6 +182,63 @@ struct LauncherList: View {
                         scroll, row: selectedRowID, atOrigin: firstRowSelected, proxy: proxy)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func rowContent(_ row: Row, isFirst: Bool) -> some View {
+        switch row {
+        case .header(let title):
+            SectionHeader(title: title, isFirst: isFirst)
+        case .fallbackHeader(let title):
+            SectionHeader(
+                title: title, isFirst: isFirst,
+                configure: fallbacks?.onConfigure,
+                configureHelp: String(localized: "Configure Fallbacks…"))
+        case .card(let card):
+            LeadCardView(card: card, selected: cardSelected)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onActivateCard)
+                .onRightClick(perform: onCardActions)
+                .padding(.bottom, metrics.spacing.xs)
+                .selectionFrame(cardSelected)
+        case .app(let app):
+            AppRow(
+                app: app,
+                selected: app.id == selectedRowID,
+                running: runningApps.isRunning(app),
+                slot: nil
+            )
+            .contentShape(Rectangle())
+            .onRowTap(drag: drag(for: app)) { onActivate(app) }
+            .onRightClick { onActions(app) }
+            .selectionFrame(app.id == selectedRowID)
+        case .favorite(let favorite, let index):
+            favoriteRow(favorite, index: index)
+                .contentShape(Rectangle())
+                .onRowTap(drag: drag(for: favorite)) { onActivateFavorite(index) }
+                .onRightClick { onFavoriteActions(index) }
+                .selectionFrame(favorite.id == selectedRowID)
+        case .file(let result, let index):
+            FileSearchRow(
+                result: result, selected: row.id == selectedRowID,
+                showsLocation: true
+            )
+            .contentShape(Rectangle())
+            .onRowTap(drag: result.rowDrag(dropped: onDropped)) {
+                files?.onActivate(index)
+            }
+            .onRightClick { files?.onActions(index) }
+            .selectionFrame(row.id == selectedRowID)
+        case .fallback(let app, let index):
+            AppRow(
+                app: app, selected: row.id == selectedRowID, running: false,
+                slot: nil
+            )
+            .contentShape(Rectangle())
+            .onTapGesture { fallbacks?.onActivate(index) }
+            .onRightClick { fallbacks?.onActions(index) }
+            .selectionFrame(row.id == selectedRowID)
         }
     }
 
@@ -283,7 +291,6 @@ private struct LeadCardView: View {
 }
 
 private struct AppRow: View {
-
     @Environment(\.metrics) private var metrics
     let app: AppEntry
     let selected: Bool
