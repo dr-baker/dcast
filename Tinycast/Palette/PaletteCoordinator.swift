@@ -142,7 +142,7 @@ final class PaletteCoordinator {
     }
 
     private var queryIsBlank: Bool {
-        palette.query.trimmingCharacters(in: .whitespaces).isEmpty
+        PaletteState.isBlankQuery(palette.query)
     }
 
     func expandFromCompact() {

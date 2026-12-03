@@ -6,6 +6,7 @@ import SwiftUI
 final class PaletteWindowController: NSObject, NSWindowDelegate {
     private unowned let core: AppCore
     private var panel: PalettePanel?
+    private var preparedCompact: PreparedCompact?
     private(set) var previousApp: NSRunningApplication?
     /// Our key window at summon time, so hiding hands focus back to Settings, not a stale app.
     private(set) weak var previousOwnWindow: NSWindow?
@@ -27,6 +28,12 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     private lazy var commandEscapeTap = CommandEscapeTap { [weak self] in
         guard let self, self.panel?.isKeyWindow == true else { return }
         self.core.palette.prepare(mode: .launcher)
+    }
+
+    private struct PreparedCompact {
+        weak var screen: NSScreen?
+        let animates: Bool
+        let commands: [CommandID]
     }
 
     private struct DragSession {
@@ -58,10 +65,17 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         InjectionTarget.behindPalette(ownWindow: previousOwnWindow, app: previousApp)
     }
 
+    func prepareForFirstSummon() {
+        guard panel == nil else { return }
+        let panel = ensurePanel()
+        _ = panel.fieldEditor(true, for: nil)
+        drawHiddenPanel(panel, collapsed: core.paletteCoordinator.paletteIsCollapsed)
+    }
+
     func show() {
         Signposts.interval("PaletteWindowController.show") {
+            let opening = !isVisible
             isPoppedToRoot = false
-            core.palette.focusToken = UUID()
             // Summoned over one of our own windows: there is no external paste or focus target.
             let frontmost = FrontmostApp.current
             let ownPID = NSRunningApplication.current.processIdentifier
@@ -80,17 +94,39 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
             // Re-resolve the anchor now, then hold it so resizes never move the window.
             anchor = nil
             // Size and place before ordering front, so a compact summon never flashes.
-            positionPanel(panel, collapsed: core.paletteCoordinator.paletteIsCollapsed)
-            // Flush first-mount layout off-screen, so the safe-area settle isn't visible.
-            panel.contentView?.layoutSubtreeIfNeeded()
+            let collapsed = core.paletteCoordinator.paletteIsCollapsed
+            if !collapsed || !opening {
+                panel.cancelCompactReveal()
+                if !collapsed || core.palette.compactReveal == .parked {
+                    core.palette.compactReveal = .settled
+                }
+            }
+            positionPanel(panel, collapsed: collapsed)
             core.inputSourceSwitcher.beginSession(
                 preferredInputSourceID: core.settings.autoSwitchInputSourceID)
-            // Events go stale while the palette is closed, and the countdown only ticks while up.
-            core.calendarCoordinator.paletteDidShow()
-            core.palette.noteVisible(true)
-            core.clipboardStore.setTextSearchActive(true)
             // Non-activating, so summoning never raises our own aux windows behind it.
-            panel.show()
+            let reuseCompactFrame = collapsed && opening
+                && core.palette.compactReveal == .parked
+                && preparedCompactMatches(panel: panel)
+            preparedCompact = nil
+            // Refresh dated rows before an expanded screen draws its first frame.
+            if !collapsed { core.calendarCoordinator.paletteDidShow() }
+            if reuseCompactFrame {
+                panel.showPrepared()
+                core.palette.noteVisible(true)
+                if !panel.searchFieldHasFocus { core.palette.focusToken = UUID() }
+            } else {
+                core.palette.focusToken = UUID()
+                core.palette.noteVisible(true)
+                panel.contentView?.layoutSubtreeIfNeeded()
+                panel.displayIfNeeded()
+                panel.invalidateShadow()
+                if collapsed { CATransaction.flush() }
+                panel.show()
+            }
+            if opening, collapsed { panel.scheduleCompactReveal() }
+            if collapsed { core.calendarCoordinator.paletteDidShow() }
+            core.clipboardStore.setTextSearchActive(true)
             // A never-activated login item can drop the first key request, so re-assert.
             DispatchQueue.main.async { [weak panel] in
                 guard let panel, panel.isVisible, !panel.isKeyWindow else { return }
@@ -148,6 +184,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     }
 
     func hide(restoreFocus: Bool) {
+        let wasVisible = core.palette.isVisible
         NotesPanel.refusesInheritedKey = previousOwnWindow?.isVisible != true
         panel?.orderOut(nil)
         NotesPanel.refusesInheritedKey = false
@@ -156,6 +193,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         core.calendarCoordinator.paletteDidHide()
         core.roomCoordinator.paletteDidHide()
         core.palette.noteVisible(false)
+        core.palette.compactReveal = .parked
         core.clipboardStore.setTextSearchActive(false)
         // Drop the anchor, so the next summon re-resolves for the screen in use then.
         anchor = nil
@@ -166,6 +204,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         ImageThumbnail.purgePreviews()
         FilePreviewThumbnail.purgePreviews()
         IconCache.purgeFitted()
+        if wasVisible, core.paletteCoordinator.paletteIsCollapsed { prepareCompactRedraw() }
         schedulePopToRoot()
         guard restoreFocus else { return }
         // Our own window first: it is still open, and activating another app would bury it.
@@ -174,6 +213,39 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         } else {
             previousApp?.activate()
         }
+    }
+
+    private func prepareCompactRedraw() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let panel, !panel.isVisible, core.paletteCoordinator.paletteIsCollapsed else { return }
+            drawHiddenPanel(panel, collapsed: true)
+        }
+    }
+
+    private func drawHiddenPanel(_ panel: PalettePanel, collapsed: Bool) {
+        positionPanel(panel, collapsed: collapsed)
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.display()
+        panel.invalidateShadow()
+        CATransaction.flush()
+        preparedCompact = collapsed
+            ? PreparedCompact(
+                screen: panel.screen, animates: compactAnimates, commands: visibleCompactCommands)
+            : nil
+    }
+
+    private var compactAnimates: Bool {
+        Motion.isEnabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    private var visibleCompactCommands: [CommandID] {
+        core.settings.compactBarCommands.filter(core.appIndex.isCommandEnabled)
+    }
+
+    private func preparedCompactMatches(panel: PalettePanel) -> Bool {
+        guard let prepared = preparedCompact, let screen = prepared.screen else { return false }
+        return screen === panel.screen && prepared.animates == compactAnimates
+            && prepared.commands == visibleCompactCommands
     }
 
     private func schedulePopToRoot() {
@@ -196,9 +268,11 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
 
     /// The screen only: a conversation is not a typed query, and `Opens To` decides its lifetime.
     private func popToRoot() {
+        let wasCollapsed = core.paletteCoordinator.paletteIsCollapsed
         core.fileSearch.cancel()
         core.palette.prepare(mode: .launcher)
         isPoppedToRoot = true
+        if !wasCollapsed, !isVisible, core.paletteCoordinator.paletteIsCollapsed { prepareCompactRedraw() }
     }
 
     /// Skip the Pop to Root Search delay, for a close that means to reset as well as hide.
@@ -467,12 +541,17 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     /// Resize to the given state, top edge anchored; applied even while hidden.
     func applyCollapsed(_ collapsed: Bool) {
         guard let panel else { return }
+        if !collapsed {
+            panel.cancelCompactReveal()
+            if isVisible { core.palette.compactReveal = .settled }
+        }
         positionPanel(panel, collapsed: collapsed)
     }
 
     /// A new width invalidates the placement the cached anchor encoded, so re-resolve it.
     func applyInterfaceSize() {
         guard let panel else { return }
+        preparedCompact = nil
         anchor = nil
         positionPanel(panel, collapsed: core.paletteCoordinator.paletteIsCollapsed)
     }
@@ -485,7 +564,10 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         renderingOutset = collapsed ? Theme.Size.paletteGlassOutset : 0
         let frame = PalettePlacement.frame(
             at: anchor, size: CGSize(width: size.panelWidth, height: height), outset: renderingOutset)
-        panel.setFrame(frame, display: true)
+        let previous = panel.frame
+        guard previous != frame else { return }
+        panel.setFrame(frame, display: false)
+        if previous.size != panel.frame.size { preparedCompact = nil }
     }
 
     /// The display to anchor to; never `NSScreen.main`, which follows the focused window.
