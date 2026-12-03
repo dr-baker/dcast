@@ -5,6 +5,7 @@ struct OnboardingView: View {
 
     @Bindable var model: OnboardingModel
     let runImport: () -> Void
+    let runAppUsageImport: () -> Void
     let finish: () -> Void
     let setMarkAnchor: (NSView) -> Void
     @Environment(AppSettings.self) private var settings
@@ -78,6 +79,8 @@ struct OnboardingView: View {
         case .importData:
             OnboardingSetupPages.Import(
                 model: model, compact: compact, contentHeight: contentHeight, scroll: scroll)
+        case .appUsage:
+            OnboardingSetupPages.AppUsage(outcome: model.appUsageOutcome, compact: compact)
         case .ready:
             OnboardingShortcutView(session: model.shortcut)
         }
@@ -131,7 +134,7 @@ struct OnboardingView: View {
                     if showsSkip {
                         footerButton(String(localized: "Skip"), usesReturn: !showsPrimary, action: advance)
                     }
-                    if model.importing {
+                    if model.importing || model.importingAppUsage {
                         ProgressView().controlSize(.small)
                     }
                     if showsPrimary {
@@ -141,7 +144,7 @@ struct OnboardingView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .disabled(model.importing || model.shortcut.isConfirmed)
+            .disabled(model.importing || model.importingAppUsage || model.shortcut.isConfirmed)
             .padding(Theme.Spacing.xxl)
         }
     }
@@ -169,7 +172,8 @@ struct OnboardingView: View {
     }
 
     private var showsSkip: Bool {
-        model.step == .importData && !model.didImport
+        (model.step == .importData && !model.didImport)
+            || (model.step == .appUsage && !model.didImportAppUsage)
     }
 
     private var primaryTitle: String {
@@ -177,6 +181,8 @@ struct OnboardingView: View {
         case .accessibility where !accessibilityTrusted: String(localized: "Grant Access")
         case .importData where model.importing: String(localized: "Importing…")
         case .importData where !model.didImport: String(localized: "Import")
+        case .appUsage where model.importingAppUsage: String(localized: "Importing…")
+        case .appUsage where !model.didImportAppUsage: String(localized: "Import")
         case .ready: String(localized: "Get Started")
         default: String(localized: "Next", comment: "Button that advances to the next onboarding step")
         }
@@ -186,6 +192,7 @@ struct OnboardingView: View {
         switch model.step {
         case .accessibility where !accessibilityTrusted: Permissions.openAccessibilitySettings()
         case .importData where !model.didImport: runImport()
+        case .appUsage where !model.didImportAppUsage: runAppUsageImport()
         case .ready: finish()
         default: advance()
         }

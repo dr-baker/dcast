@@ -19,8 +19,16 @@ final class LauncherCoordinator {
     private let notesCoordinator: NotesCoordinator
     private let extensionCoordinator: ExtensionCoordinator
     private let calendarCoordinator: CalendarCoordinator
+    private struct PendingSpotlightImport {
+        let id: UUID
+        let scopes: [String]
+        let resetGeneration: Int
+        let task: Task<SpotlightRankingSeed.Outcome?, Never>
+    }
+
     /// The backup commands only, which need the live stores to gather from and apply to.
     private unowned let core: AppCore
+    private var pendingSpotlightImport: PendingSpotlightImport?
 
     init(
         ranking: LauncherRankingStore,
@@ -261,6 +269,9 @@ final class LauncherCoordinator {
         case .importFromRaycast:
             dismissPalette()
             settingsCoordinator.showBackupSettings()
+        case .importAppUsage:
+            dismissPalette()
+            Task { await runImportAppUsageCommand() }
         case .checkForUpdates:
             dismissPalette()
             core.updateCoordinator.checkForUpdates()
@@ -288,6 +299,52 @@ final class LauncherCoordinator {
 
     func resetRanking(for app: AppEntry) {
         ranking.reset(itemKey: app.preferenceKey)
+    }
+
+    func importSpotlightRanking() async -> SpotlightRankingSeed.Outcome? {
+        let scopes = core.settings.searchScopes
+        let resetGeneration = ranking.resetGeneration
+        if let pending = pendingSpotlightImport,
+            pending.scopes == scopes, pending.resetGeneration == resetGeneration
+        {
+            return await pending.task.value
+        }
+
+        let operationID = UUID()
+        let excluded = Set([Bundle.main.bundleIdentifier].compactMap { $0 })
+        let task = Task { @MainActor [weak self] () -> SpotlightRankingSeed.Outcome? in
+            var activeScopes = scopes
+            for _ in 0..<3 {
+                let scanScopes = activeScopes
+                let records = await Task.detached(priority: .userInitiated) {
+                    SpotlightRankingScanner.scan(scopes: scanScopes, excluding: excluded)
+                }.value
+                guard let self, self.pendingSpotlightImport?.id == operationID,
+                    self.ranking.resetGeneration == resetGeneration
+                else { return nil }
+                let currentScopes = self.core.settings.searchScopes
+                if currentScopes != scanScopes {
+                    activeScopes = currentScopes
+                    continue
+                }
+                let visits = SpotlightRankingSeed.visits(
+                    from: records, now: Date(), excluding: excluded)
+                let result = self.ranking.merge(visits)
+                return SpotlightRankingSeed.Outcome(
+                    imported: result.applied, unchanged: result.unchanged)
+            }
+            return nil
+        }
+        pendingSpotlightImport = PendingSpotlightImport(
+            id: operationID, scopes: scopes, resetGeneration: resetGeneration, task: task)
+        let outcome = await task.value
+        if pendingSpotlightImport?.id == operationID { pendingSpotlightImport = nil }
+        return outcome
+    }
+
+    private func runImportAppUsageCommand() async {
+        guard let outcome = await importSpotlightRanking() else { return }
+        core.showMessage(outcome.message, tone: outcome.imported > 0 ? .success : .neutral)
     }
 
     func showInFinder(_ app: AppEntry) {

@@ -186,6 +186,9 @@ enum SettingsSearchCatalog {
             .generalSearch, "Search sensitivity",
             keywords: ["fuzzy", "strict", "loose", "matching", "typo", "root search"]),
         .init(
+            .generalSearch, "Import app usage",
+            keywords: ["spotlight", "frecency", "history", "ranking", "seed", "macos", "apps"]),
+        .init(
             .generalSearch, "Learned ranking",
             keywords: ["reset", "history", "order", "privacy"]),
         .init(

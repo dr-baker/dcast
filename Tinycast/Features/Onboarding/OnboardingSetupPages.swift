@@ -39,6 +39,36 @@ enum OnboardingSetupPages {
         }
     }
 
+    struct AppUsage: View {
+        let outcome: SpotlightRankingSeed.Outcome?
+        let compact: Bool
+
+        var body: some View {
+            VStack(spacing: compact ? Theme.Spacing.xl : Theme.Spacing.xxl) {
+                Icon(symbol: CommandID.importAppUsage.sfSymbol, compact: compact)
+                Header(title: "Import App Usage") {
+                    Text("Rank your most-used apps first using your Mac’s Spotlight history.")
+                        .foregroundStyle(.secondary)
+                }
+                if let outcome {
+                    if outcome.imported > 0 {
+                        Label(outcome.message, systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(Theme.Colors.success)
+                    } else {
+                        Label(outcome.message, systemImage: "info.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("Optional — stays private on this Mac. You can import later in Settings › General.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: Theme.Onboarding.setupWidth)
+        }
+    }
+
     struct Import: View {
         @Bindable var model: OnboardingModel
         let compact: Bool

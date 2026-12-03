@@ -468,6 +468,19 @@ and the sensitivity, so a launch or a reset invalidates them.
 Learned data stays on device in `launcher-ranking.json`; a result that has learned ranking offers a
 per-item reset in its Actions menu, and users can clear all learned ranking in General Settings.
 
+`SpotlightRankingScanner` and `SpotlightRankingSeed` can also seed initial app frecency from macOS
+Spotlight metadata (`kMDItemUseCount`, `kMDItemLastUsedDate`, `kMDItemUsedDates`) across the
+configured search scopes, excluding Tinycast itself. Multiple installations sharing a bundle ID
+aggregate into one bundle record, future-dated timestamps are ignored, and lifetime counts are
+compressed logarithmically and capped at six real visits (`SpotlightRankingSeed.maxSeedScore`) so
+live habits quickly overtake seeded priors. Seeding merges non-destructively through
+`LauncherRankingStore.merge`: it never removes entries, never downgrades stronger anchors, keeps
+live search terms, drops expired or floored search terms before advancing `openedAt`, and is
+idempotent when rerun. A wholesale reset or backup restore invalidates any in-flight scan, and a
+scope change restarts the scan for the updated scopes. Users can run it during onboarding, from
+Settings › General › Search (**Import app usage**), or via the **Import App Usage** launcher
+command.
+
 ## The empty list
 
 Favorites, then Meetings, then Suggestions, then one section per kind. Meetings sit above

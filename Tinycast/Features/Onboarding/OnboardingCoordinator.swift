@@ -76,6 +76,9 @@ final class OnboardingCoordinator {
                 runImport: { [weak self] in
                     if let self { model.run(core: core) }
                 },
+                runAppUsageImport: { [weak self] in
+                    if let self { model.runAppUsageImport(core: core) }
+                },
                 finish: { [weak self] in self?.finishOnboarding(model) },
                 setMarkAnchor: { [weak chrome] in chrome?.markAnchor = $0 }
             )

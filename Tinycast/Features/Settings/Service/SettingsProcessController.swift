@@ -257,6 +257,12 @@ final class SettingsProcessController {
                 case .extensions(let call): reply = try await performExtension(call, report: report)
                 case .mcp(let call): reply = try await performMCP(call)
                 case .backup(let call): reply = try await performBackup(call, id: id)
+                case .importSpotlightRanking:
+                    if let outcome = await core.launcherCoordinator.importSpotlightRanking() {
+                        reply = .spotlightRanking(outcome)
+                    } else {
+                        reply = .cancelled
+                    }
                 }
             } catch is CancellationError {
                 reply = .cancelled
@@ -266,7 +272,10 @@ final class SettingsProcessController {
             calls[id] = nil
             guard self.link === link, !isClosing else { return }
             mirror?.flush()
-            if case .mcp = call { send(makeStatus()) }
+            switch call {
+            case .mcp, .importSpotlightRanking: send(makeStatus())
+            case .extensions, .backup: break
+            }
             link.send(.reply(id, reply))
         }
     }

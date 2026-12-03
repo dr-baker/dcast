@@ -39,6 +39,8 @@ final class LauncherRankingStore {
     private(set) var visits: [String: LauncherVisit]
     /// Part of `AppIndex`'s cache key, invalidating a result after a visit or a reset.
     private(set) var revision = 0
+    /// Bumped on wholesale resets or backup restores so in-flight imports cannot overwrite them.
+    private(set) var resetGeneration = 0
 
     /// The in-flight persist, awaited by the next one so a burst can't land out of order.
     @ObservationIgnored private var writeTask: Task<Void, Never>?
@@ -109,6 +111,7 @@ final class LauncherRankingStore {
     }
 
     func resetAll() {
+        resetGeneration &+= 1
         guard !visits.isEmpty else { return }
         visits = [:]
         didMutate()
@@ -116,8 +119,37 @@ final class LauncherRankingStore {
 
     /// Replaces the table wholesale from a backup, dropping what the initialiser would.
     func replace(_ imported: [String: LauncherVisit]) {
+        resetGeneration &+= 1
         visits = Self.live(imported, at: now())
         didMutate()
+    }
+
+    /// Adopts stronger anchors without erasing existing entries or their learned search terms.
+    @discardableResult
+    func merge(_ seeded: [String: LauncherVisit]) -> (applied: Int, unchanged: Int) {
+        let timestamp = now()
+        let incoming = Self.live(seeded, at: timestamp)
+        var applied = 0
+        var unchanged = 0
+        for (key, visit) in incoming {
+            if let existing = visits[key] {
+                guard visit.anchor > existing.anchor || visit.openedAt > existing.openedAt else {
+                    unchanged += 1
+                    continue
+                }
+                let liveTerms = Self.usage(of: existing, at: timestamp).searchTerms
+                visits[key] = LauncherVisit(
+                    anchor: max(existing.anchor, visit.anchor),
+                    openedAt: max(existing.openedAt, visit.openedAt),
+                    searchTerms: liveTerms)
+                applied += 1
+            } else {
+                visits[key] = visit
+                applied += 1
+            }
+        }
+        if applied > 0 { didMutate() }
+        return (applied, unchanged)
     }
 
     /// The form a query is matched in, so a term is stored as the ranking will compare it.
@@ -130,9 +162,14 @@ final class LauncherRankingStore {
         return max(1, exp(min(exponent, exponentCeiling)))
     }
 
+    /// The anchor that puts the score at `score` at `timestamp`.
+    nonisolated static func anchor(forScore score: Double, at timestamp: Date) -> Date {
+        timestamp.addingTimeInterval(log(max(1, score)) / decay)
+    }
+
     /// The anchor that puts the score at `score + visitWeight` right now.
     nonisolated static func anchor(visitedWith score: Double, at timestamp: Date) -> Date {
-        timestamp.addingTimeInterval(log(score + visitWeight) / decay)
+        anchor(forScore: score + visitWeight, at: timestamp)
     }
 
     nonisolated static func usage(of visit: LauncherVisit?, at timestamp: Date) -> LauncherUsage {

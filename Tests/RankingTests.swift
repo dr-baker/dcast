@@ -109,6 +109,153 @@ struct RankingTests {
         ])
         check("an import keeps only live, keyed entries", Array(store.visits.keys) == ["kept"])
 
+        // MARK: - Spotlight ranking seed
+
+        let mail = "com.apple.mail"
+        let terminal = "com.apple.Terminal"
+        let selfApp = "com.abueammar.tinycast"
+        let rawRecords: [SpotlightRankingSeed.AppUsage] = [
+            .init(bundleID: safari, useCount: 120, lastUsedAt: clock - day, usedDates: []),
+            .init(bundleID: terminal, useCount: 12, lastUsedAt: clock, usedDates: []),
+            .init(bundleID: mail, useCount: 4, lastUsedAt: clock - 120 * day, usedDates: []),
+            .init(bundleID: selfApp, useCount: 500, lastUsedAt: clock, usedDates: []),
+            .init(bundleID: "", useCount: 50, lastUsedAt: clock, usedDates: []),
+            .init(bundleID: "com.example.nodate", useCount: 10, lastUsedAt: nil, usedDates: []),
+            .init(
+                bundleID: "com.example.datesonly", useCount: 0, lastUsedAt: nil,
+                usedDates: [clock - 2 * day, clock - day]),
+            .init(
+                bundleID: "com.example.future", useCount: 3, lastUsedAt: clock + 5 * day,
+                usedDates: []),
+            .init(
+                bundleID: "com.example.futurefallback", useCount: 4, lastUsedAt: clock + 5 * day,
+                usedDates: [clock - day]),
+            .init(
+                bundleID: "com.example.split", useCount: 5, lastUsedAt: clock - 3 * day,
+                usedDates: []),
+            .init(
+                bundleID: "com.example.split", useCount: 20, lastUsedAt: clock - day,
+                usedDates: []),
+            .init(
+                bundleID: "com.example.huge", useCount: Int.max, lastUsedAt: clock,
+                usedDates: []),
+            .init(
+                bundleID: "com.example.huge", useCount: Int.max, lastUsedAt: clock,
+                usedDates: [])
+        ]
+        let seeded = SpotlightRankingSeed.visits(from: rawRecords, now: clock, excluding: [selfApp])
+        let combinedReference = SpotlightRankingSeed.visits(
+            from: [.init(bundleID: "com.example.split", useCount: 25, lastUsedAt: clock - day, usedDates: [])],
+            now: clock)
+
+        check("Spotlight seed skips self, empty, dateless, future-only and stale apps",
+            seeded[selfApp] == nil && seeded[""] == nil && seeded["com.example.nodate"] == nil
+                && seeded["com.example.future"] == nil && seeded[mail] == nil)
+        check("Spotlight seed ranks higher usage above lower recent usage",
+            (seeded[safari]?.anchor ?? .distantPast) > (seeded[terminal]?.anchor ?? .distantFuture))
+        check("Spotlight seed accepts usedDates when lastUsedAt is nil",
+            seeded["com.example.datesonly"]?.openedAt == clock - day)
+        check("Spotlight seed ignores future lastUsedAt and falls back to valid past usedDates",
+            seeded["com.example.futurefallback"]?.openedAt == clock - day)
+        check("Spotlight seed sums duplicate bundle copies exactly",
+            seeded["com.example.split"] == combinedReference["com.example.split"])
+        check("Spotlight seed handles Int.max duplicate counts without overflow and caps at maxSeedScore",
+            near(
+                LauncherRankingStore.usage(of: seeded["com.example.huge"], at: clock).frecency,
+                SpotlightRankingSeed.maxSeedScore))
+        check("Spotlight seed writes no search terms", seeded.values.allSatisfy(\.searchTerms.isEmpty))
+
+        // MARK: - Merge
+
+        store.resetAll()
+        store.visit(itemKey: terminal, query: "trm")
+        store.visit(itemKey: "com.example.strong", query: "str")
+        for _ in 0..<8 { store.visit(itemKey: "com.example.strong", query: nil) }
+        let strongBefore = store.visits["com.example.strong"]
+        let beforeMergeRev = store.revision
+        let firstMerge = store.merge([
+            safari: seeded[safari]!,
+            terminal: seeded[terminal]!,
+            "com.example.strong": seeded["com.example.huge"]!,
+            "stale": LauncherVisit(anchor: clock - day, openedAt: clock - 90 * day, searchTerms: [])
+        ])
+        check("merge inserts new apps and boosts weaker ones without downgrading stronger",
+            firstMerge.applied == 2 && firstMerge.unchanged == 1 && store.visits["stale"] == nil)
+        check("merge keeps live search terms on boosted entries",
+            store.visits[terminal]?.searchTerms == ["trm"])
+        check("merge leaves stronger existing entries untouched",
+            store.visits["com.example.strong"] == strongBefore)
+        check("merge bumps revision when entries change", store.revision != beforeMergeRev)
+
+        // Recomputing from unchanged raw metadata at a later clock time must remain a no-op.
+        clock += 60
+        let revAfterFirst = store.revision
+        let recomputed = SpotlightRankingSeed.visits(from: rawRecords, now: clock, excluding: [selfApp])
+        let secondMerge = store.merge([
+            safari: recomputed[safari]!,
+            terminal: recomputed[terminal]!
+        ])
+        check("repeating the same import at a later time is a no-op",
+            secondMerge.applied == 0 && secondMerge.unchanged == 2 && store.revision == revAfterFirst)
+
+        // Advancing openedAt on an entry whose terms already expired must not resurrect them.
+        let expiredKey = "com.example.expired-terms"
+        store.replace([
+            expiredKey: LauncherVisit(
+                anchor: clock + 2 * day, openedAt: clock - 20 * day, searchTerms: ["old"])
+        ])
+        let expiredMerge = store.merge([
+            expiredKey: LauncherVisit(anchor: clock + 5 * day, openedAt: clock, searchTerms: [])
+        ])
+        check("merge drops 20-day-old search terms when advancing openedAt",
+            expiredMerge.applied == 1 && store.visits[expiredKey]?.searchTerms == [])
+
+        // A recently opened entry whose anchor already floored in memory must also drop stale terms.
+        let flooredKey = "com.example.floored-terms"
+        store.replace([
+            flooredKey: LauncherVisit(
+                anchor: clock + 1, openedAt: clock, searchTerms: ["stale"])
+        ])
+        clock += 5
+        let flooredMerge = store.merge([
+            flooredKey: LauncherVisit(anchor: clock + 5 * day, openedAt: clock, searchTerms: [])
+        ])
+        check("merge drops search terms whose anchor already floored",
+            flooredMerge.applied == 1 && store.visits[flooredKey]?.searchTerms == [])
+
+        // A wholesale reset during an async scan invalidates its merge; a live visit does not.
+        store.resetAll()
+        let genOnEmpty = store.resetGeneration
+        store.resetAll()
+        check("resetAll bumps resetGeneration even on an empty store",
+            store.resetGeneration != genOnEmpty)
+
+        store.visit(itemKey: safari, query: "saf")
+        let scanGeneration = store.resetGeneration
+        let scanTask = Task { @MainActor () -> Bool in
+            await Task.yield()
+            guard store.resetGeneration == scanGeneration else { return false }
+            store.merge([terminal: seeded[terminal]!])
+            return true
+        }
+        store.resetAll()
+        let mergedAfterReset = await scanTask.value
+        check("a reset during a pending scan prevents stale results from merging",
+            !mergedAfterReset && store.isEmpty)
+
+        let liveGeneration = store.resetGeneration
+        let liveScanTask = Task { @MainActor () -> Bool in
+            await Task.yield()
+            guard store.resetGeneration == liveGeneration else { return false }
+            store.merge([terminal: seeded[terminal]!])
+            return true
+        }
+        store.visit(itemKey: safari, query: "saf")
+        let mergedAfterVisit = await liveScanTask.value
+        check("an ordinary visit during a scan survives alongside the merged results",
+            mergedAfterVisit && store.visits[safari]?.searchTerms == ["saf"]
+                && store.visits[terminal] != nil)
+
         await store.flush()
         try? FileManager.default.removeItem(at: fileURL)
 

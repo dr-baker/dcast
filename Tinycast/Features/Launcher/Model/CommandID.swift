@@ -45,6 +45,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
     case exportSettings = "command:export-settings"
     case importSettings = "command:import-settings"
     case importFromRaycast = "command:import-from-raycast"
+    case importAppUsage = "command:import-app-usage"
     case checkForUpdates = "command:check-for-updates"
     case settings = "command:settings"
     case about = "command:about"
@@ -122,6 +123,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
         case .exportSettings: return "Export Backup"
         case .importSettings: return "Import Backup"
         case .importFromRaycast: return "Import from Raycast"
+        case .importAppUsage: return "Import App Usage"
         case .checkForUpdates: return "Check for Updates"
         case .settings: return "Tinycast Settings"
         case .about: return "About Tinycast"
@@ -172,6 +174,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
         case .exportSettings: return "square.and.arrow.up.fill"
         case .importSettings: return "square.and.arrow.down.fill"
         case .importFromRaycast: return "arrow.down.doc.fill"
+        case .importAppUsage: return "sparkle.magnifyingglass"
         case .checkForUpdates: return "arrow.down.circle.fill"
         case .settings: return "gearshape.fill"
         case .about: return "info.circle.fill"
@@ -201,7 +204,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
         case .createWindowLayout, .captureWindowLayout, .switchRoom, .createRoom,
             .switchToPreviousRoom, .tidyCurrentRoom:
             return .mint
-        case .exportSettings, .importSettings, .importFromRaycast: return .cyan
+        case .exportSettings, .importSettings, .importFromRaycast, .importAppUsage: return .cyan
         case .support: return .pink
         }
     }

@@ -5,7 +5,15 @@ struct GeneralSettingsView: View {
     @Environment(MainAppLink.self) private var mainApp
     @Environment(AppSettings.self) private var settings
     @State private var confirmingRankingReset = false
+    @State private var importingAppUsage = false
+    @State private var appUsageStatus: AppUsageStatus?
     @State private var inputSources: [InputSourceSwitcher.Option] = []
+
+    private enum AppUsageStatus {
+        case imported(String)
+        case neutral(String)
+        case failure(String)
+    }
 
     var body: some View {
         @Bindable var settings = settings
@@ -143,6 +151,19 @@ struct GeneralSettingsView: View {
                     Text("A lower value allows less exact matches.")
                 }
                 LabeledContent {
+                    if importingAppUsage {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Import") { importAppUsage() }
+                    }
+                } label: {
+                    SettingsRowTitle(.generalSearch, "Import app usage")
+                    Text("Seeds launcher ranking from your Mac’s Spotlight history.")
+                }
+                if let appUsageStatus {
+                    appUsageStatusRow(appUsageStatus)
+                }
+                LabeledContent {
                     Button("Reset…", role: .destructive) {
                         confirmingRankingReset = true
                     }
@@ -165,6 +186,7 @@ struct GeneralSettingsView: View {
             titleVisibility: .visible
         ) {
             Button("Reset Ranking", role: .destructive) {
+                appUsageStatus = nil
                 mainApp.send(.resetLauncherRanking)
             }
             Button("Cancel", role: .cancel) {}
@@ -177,6 +199,38 @@ struct GeneralSettingsView: View {
                 for: InputSourceSwitcher.sourcesDidChange)
         ) { _ in
             refreshInputSources()
+        }
+    }
+
+    @ViewBuilder
+    private func appUsageStatusRow(_ status: AppUsageStatus) -> some View {
+        switch status {
+        case .imported(let message):
+            Label(message, systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        case .neutral(let message):
+            Label(message, systemImage: "info.circle")
+                .foregroundStyle(.secondary)
+        case .failure(let message):
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        }
+    }
+
+    private func importAppUsage() {
+        guard !importingAppUsage else { return }
+        importingAppUsage = true
+        appUsageStatus = nil
+        Task {
+            defer { importingAppUsage = false }
+            do {
+                let outcome = try await mainApp.importSpotlightRanking()
+                appUsageStatus =
+                    outcome.imported > 0 ? .imported(outcome.message) : .neutral(outcome.message)
+            } catch is CancellationError {
+            } catch {
+                appUsageStatus = .failure(error.localizedDescription)
+            }
         }
     }
 

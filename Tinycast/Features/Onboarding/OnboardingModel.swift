@@ -5,7 +5,7 @@ import Observation
 @Observable
 final class OnboardingModel {
     enum Step: Int, CaseIterable {
-        case welcome, accessibility, importData, ready
+        case welcome, accessibility, importData, appUsage, ready
     }
 
     enum ImportStatus {
@@ -25,6 +25,8 @@ final class OnboardingModel {
     private(set) var status: ImportStatus?
     var selection: RaycastImportOptions = .all
     private(set) var isRaycastExport = false
+    private(set) var importingAppUsage = false
+    private(set) var appUsageOutcome: SpotlightRankingSeed.Outcome?
 
     init(shortcut: OnboardingShortcutSession) {
         self.shortcut = shortcut
@@ -38,6 +40,8 @@ final class OnboardingModel {
         if case .success = status { return true }
         return false
     }
+
+    var didImportAppUsage: Bool { appUsageOutcome != nil }
 
     func chooseFile() {
         guard let url = BackupActions.pickRaycastFile() else { return }
@@ -66,6 +70,17 @@ final class OnboardingModel {
                 passphrase = ""
             } catch {
                 status = .failure(error.localizedDescription)
+            }
+        }
+    }
+
+    func runAppUsageImport(core: AppCore) {
+        guard !importingAppUsage, !didImportAppUsage else { return }
+        importingAppUsage = true
+        Task {
+            defer { importingAppUsage = false }
+            if let outcome = await core.launcherCoordinator.importSpotlightRanking() {
+                appUsageOutcome = outcome
             }
         }
     }

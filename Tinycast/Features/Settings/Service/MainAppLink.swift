@@ -97,6 +97,13 @@ final class MainAppLink {
         return message
     }
 
+    func importSpotlightRanking() async throws -> SpotlightRankingSeed.Outcome {
+        guard case .spotlightRanking(let outcome) = try await request(.importSpotlightRanking) else {
+            throw CocoaError(.coderReadCorrupt)
+        }
+        return outcome
+    }
+
     private func request(
         _ call: SettingsWire.Call, onProgress: @escaping (ExtensionCallEvent) -> Void = { _ in }
     ) async throws -> SettingsWire.Reply {
